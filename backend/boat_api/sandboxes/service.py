@@ -32,7 +32,7 @@ class SandboxesAPI:
         http_response = await self.httpx_client.get(url="/sandboxes", params=params)
         http_response.raise_for_status()
         page = SandboxPage.model_validate_json(http_response.content)
-        logger.info("sandboxes_listed", count=len(page.sandboxes), has_more=page.page_info.has_more)
+        logger.debug("sandboxes_listed", count=len(page.sandboxes), has_more=page.page_info.has_more)
         return page
 
     async def fetch_sandbox(self, *, sandbox_id: str, include: str | None = None) -> Sandbox:
@@ -40,7 +40,7 @@ class SandboxesAPI:
         http_response = await self.httpx_client.get(url=f"/sandboxes/{sandbox_id}", params=params)
         http_response.raise_for_status()
         sandbox = SandboxInfoReply.model_validate_json(http_response.content).sandbox
-        logger.info("sandbox_fetched", sandbox_id=sandbox.id, state=sandbox.state)
+        logger.debug("sandbox_fetched", sandbox_id=sandbox.id, state=sandbox.state)
         return sandbox
 
     async def create_sandbox(
@@ -109,7 +109,7 @@ class SandboxesAPI:
         http_response = await self.httpx_client.get(url=f"/deletion-operations/{operation_id}")
         http_response.raise_for_status()
         operation = DeletionOperationReply.model_validate_json(http_response.content).operation
-        logger.info("deletion_operation_fetched", operation_id=operation.id, status=operation.status)
+        logger.debug("deletion_operation_fetched", operation_id=operation.id, status=operation.status)
         return operation
 
     async def fetch_network_policy(self, *, sandbox_id: str, include: str | None = None) -> SandboxNetwork:
@@ -117,7 +117,7 @@ class SandboxesAPI:
         http_response = await self.httpx_client.get(url=f"/sandboxes/{sandbox_id}/network", params=params)
         http_response.raise_for_status()
         network = NetworkPolicyReply.model_validate_json(http_response.content).network
-        logger.info("sandbox_network_fetched", sandbox_id=sandbox_id, inbound=network.inbound, mode=network.mode)
+        logger.debug("sandbox_network_fetched", sandbox_id=sandbox_id, inbound=network.inbound, mode=network.mode)
         return network
 
     async def update_network_policy(

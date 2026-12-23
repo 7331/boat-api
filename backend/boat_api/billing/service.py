@@ -15,7 +15,7 @@ class BillingAPI:
         http_response = await self.httpx_client.get(url="/limits", params=params)
         http_response.raise_for_status()
         limits = Limits.model_validate_json(http_response.content)
-        logger.info("limits_fetched", plan=limits.sandbox_plan_key, can_start=limits.can_start)
+        logger.debug("limits_fetched", plan=limits.sandbox_plan_key, can_start=limits.can_start)
         return limits
 
     async def fetch_sandbox_usage(
@@ -27,7 +27,7 @@ class BillingAPI:
         http_response = await self.httpx_client.get(url=f"/sandboxes/{sandbox_id}/usage", params=params or None)
         http_response.raise_for_status()
         usage = SandboxUsage.model_validate_json(http_response.content)
-        logger.info("sandbox_usage_fetched", sandbox_id=usage.sandbox_id, seconds=usage.seconds, dollars=usage.dollars)
+        logger.debug("sandbox_usage_fetched", sandbox_id=usage.sandbox_id, seconds=usage.seconds, dollars=usage.dollars)
         return usage
 
     async def fetch_usage_by_label(
@@ -41,7 +41,7 @@ class BillingAPI:
         http_response = await self.httpx_client.get(url="/usage", params=params)
         http_response.raise_for_status()
         usage = UsageByLabel.model_validate_json(http_response.content)
-        logger.info("usage_by_label_fetched", group_by=usage.group_by, dollars=usage.total.dollars)
+        logger.debug("usage_by_label_fetched", group_by=usage.group_by, dollars=usage.total.dollars)
         return usage
 
     async def fetch_sandbox_costs(self, *, include: str | None = None) -> SandboxCosts:
@@ -49,7 +49,7 @@ class BillingAPI:
         http_response = await self.httpx_client.get(url="/sandboxes/costs", params=params)
         http_response.raise_for_status()
         costs = SandboxCosts.model_validate_json(http_response.content)
-        logger.info("sandbox_costs_fetched", dollars=costs.dollars, seconds=costs.seconds)
+        logger.debug("sandbox_costs_fetched", dollars=costs.dollars, seconds=costs.seconds)
         return costs
 
     async def fetch_sandbox_metrics(self, *, sandbox_id: str, window: str | None = None) -> SandboxMetrics:
@@ -57,5 +57,5 @@ class BillingAPI:
         http_response = await self.httpx_client.get(url=f"/sandboxes/{sandbox_id}/metrics", params=params)
         http_response.raise_for_status()
         metrics = SandboxMetrics.model_validate_json(http_response.content)
-        logger.info("sandbox_metrics_fetched", sandbox_id=sandbox_id, points=len(metrics.series))
+        logger.debug("sandbox_metrics_fetched", sandbox_id=sandbox_id, points=len(metrics.series))
         return metrics

@@ -6,7 +6,7 @@ The application opens one HTTPX client and constructs just the services it needs
 
 1. Define the query, JSON body and reply in the domain's `models.py`. [BoatModel](backend/boat_api/models.py) maps Python names to camelCase, freezes instances and allows unknown wire fields. Add `Field(alias=...)` only where the wire name is a Python keyword or does not follow camelCase (such as `from`).
 2. Make one HTTPX call in the domain's `service.py`. Serialize request bodies with `model_dump(mode="json", by_alias=True, exclude_unset=True)` so callers can explicitly send `null` (for example `ttl_seconds=None`) without emitting unset optional fields.
-3. Call `http_response.raise_for_status()` and parse with `model_validate_json(http_response.content)`. Log one successful result through structlog using named fields such as `sandbox_id` and `state`. Keep HTTPX exceptions intact; callers can parse Boat's error payload with `parse_error_envelope(error.response)`. Exclude API keys, bearer headers and setup scripts from logs.
+3. Call `http_response.raise_for_status()` and parse with `model_validate_json(http_response.content)`. Log reads at `debug` and writes at `info` through structlog using named fields such as `sandbox_id` and `state`. Keep HTTPX exceptions intact; callers can parse Boat's error payload with `parse_error_envelope(error.response)`. Exclude API keys, bearer headers and setup scripts from logs.
 4. Keep application policy in the caller, including bootstrap scripts, spend gates, idle teardown and create-replay state.
 
 ## Transport

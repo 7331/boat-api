@@ -27,7 +27,7 @@ class SnapshotsAPI:
         http_response = await self.httpx_client.get(url="/saved-snapshots", params=params or None)
         http_response.raise_for_status()
         reply = SavedSnapshotListReply.model_validate_json(http_response.content)
-        logger.info("saved_snapshots_listed", count=len(reply.snapshots))
+        logger.debug("saved_snapshots_listed", count=len(reply.snapshots))
         return reply
 
     async def fetch_saved_snapshot(self, *, name: str, include: str | None = None) -> SavedSnapshot:
@@ -35,7 +35,7 @@ class SnapshotsAPI:
         http_response = await self.httpx_client.get(url=f"/saved-snapshots/{name}", params=params)
         http_response.raise_for_status()
         snapshot = SavedSnapshotReply.model_validate_json(http_response.content).snapshot
-        logger.info("saved_snapshot_fetched", name=snapshot.name, status=snapshot.status)
+        logger.debug("saved_snapshot_fetched", name=snapshot.name, status=snapshot.status)
         return snapshot
 
     async def save_snapshot(self, *, body: SaveSnapshotBody) -> SavedSnapshot:
