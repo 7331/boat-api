@@ -1,0 +1,4 @@
+extend = "../backend/pyproject.toml"
+
+[lint.per-file-ignores]
+"offline_boat.py" = ["PT009", "PT027"]
