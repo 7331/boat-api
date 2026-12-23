@@ -96,7 +96,12 @@ async def exercise_ephemeral_sandbox(
         raise
     finally:
         operation = await sandboxes.delete_sandbox(sandbox_id=sandbox_id)
-        logger.info("smoke_deleted", sandbox_id=sandbox_id, operation_id=operation.id, status=operation.status)
+        logger.info(
+            "smoke_deleted",
+            sandbox_id=sandbox_id,
+            operation_id=operation.id if operation is not None else None,
+            status=operation.status if operation is not None else None,
+        )
 
 
 async def main() -> None:

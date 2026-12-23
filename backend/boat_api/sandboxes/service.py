@@ -1,4 +1,5 @@
 import httpx
+from pydantic import ValidationError
 import structlog
 
 from boat_api.sandboxes.models import (
@@ -95,14 +96,24 @@ class SandboxesAPI:
         logger.info("sandbox_recovery_requested", sandbox_id=sandbox_id, status=reply.status)
         return reply
 
-    async def delete_sandbox(self, *, sandbox_id: str) -> DeletionOperation:
+    async def delete_sandbox(self, *, sandbox_id: str) -> DeletionOperation | None:
         http_response = await self.httpx_client.delete(
             url=f"/sandboxes/{sandbox_id}",
             headers={"X-Ascii-Confirm-Delete": sandbox_id},
         )
         http_response.raise_for_status()
-        operation = DeletionOperationReply.model_validate_json(http_response.content).operation
-        logger.info("sandbox_deleted", sandbox_id=sandbox_id, operation_id=operation.id, status=operation.status)
+        try:
+            operation: DeletionOperation | None = DeletionOperationReply.model_validate_json(
+                http_response.content
+            ).operation
+        except ValidationError:
+            operation = None
+        logger.info(
+            "sandbox_deleted",
+            sandbox_id=sandbox_id,
+            operation_id=operation.id if operation is not None else None,
+            status=operation.status if operation is not None else None,
+        )
         return operation
 
     async def fetch_deletion_operation(self, *, operation_id: str) -> DeletionOperation:

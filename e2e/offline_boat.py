@@ -164,7 +164,9 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
             ]
         )
         operation = await self.sandboxes.delete_sandbox(sandbox_id=SANDBOX_ID)
-        self.assertEqual(operation.status, DeletionStatus.PROCESSING)
+        self.assertIsNotNone(operation)
+        if operation is not None:
+            self.assertEqual(operation.status, DeletionStatus.PROCESSING)
         self.assertEqual(len(self.requests), 2)
         self.assertEqual(self.requests[0].headers["X-Ascii-Confirm-Delete"], SANDBOX_ID)
 
@@ -269,6 +271,134 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
         metrics = await self.billing.fetch_sandbox_metrics(sandbox_id=SANDBOX_ID, window="15m")
         self.assertEqual(metrics.series[0].mem_used_mb, 2500)
+
+    async def test_responses_accept_unknown_values_while_requests_stay_strict(self) -> None:
+        self.replies.extend(
+            [
+                httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "sandboxes": [
+                            {
+                                "id": "bx_future01",
+                                "name": None,
+                                "state": "migrating",
+                                "type": "gpu-l4",
+                                "vcpu": 0.5,
+                                "memoryGB": 1.5,
+                                "labels": None,
+                                "ttlSeconds": "infinite",
+                                "network": {
+                                    "mode": "custom-egress",
+                                    "allow": None,
+                                    "inbound": "vpc-only",
+                                    "inboundAllow": None,
+                                    "httpsAllow": None,
+                                    "updatedAt": "next-week",
+                                },
+                            },
+                            {
+                                "id": "bx_future02",
+                                "state": "ready",
+                                "labels": {"tier": "gold", "attempt": 2},
+                            },
+                        ],
+                        "pageInfo": {"hasMore": False, "limit": 10},
+                    },
+                ),
+                httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "snapshot": {"name": "future-snap", "status": "verifying", "type": "gpu-l4"},
+                    },
+                ),
+                httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "canStart": True,
+                        "machineTypes": [{"type": "gpu-l4", "available": True, "reason": None}],
+                    },
+                ),
+                httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "sandboxId": "bx_future01",
+                        "sandboxType": "gpu-l4",
+                        "billingMultiplier": 4.5,
+                        "since": "2026-12-23T00:00:00Z",
+                        "until": "2026-12-23T01:00:00Z",
+                        "seconds": 60,
+                        "dollars": 0.01,
+                        "secondsPerDollar": 6000,
+                        "running": True,
+                        "labels": None,
+                    },
+                ),
+            ]
+        )
+        page = await self.sandboxes.list_sandboxes()
+        first = page.sandboxes[0]
+        self.assertEqual(first.name, "")
+        self.assertEqual(first.type, "gpu-l4")
+        self.assertEqual(first.memory_gb, Decimal("1.5"))
+        self.assertEqual(first.vcpu, Decimal("0.5"))
+        self.assertIsNone(first.labels)
+        self.assertEqual(first.ttl_seconds, "infinite")
+        self.assertIsNotNone(first.network)
+        if first.network is not None:
+            self.assertIsNone(first.network.allow)
+            self.assertEqual(first.network.inbound, "vpc-only")
+        self.assertEqual(page.sandboxes[1].labels, {"tier": "gold", "attempt": 2})
+
+        snapshot = await self.snapshots.fetch_saved_snapshot(name="future-snap")
+        self.assertEqual(snapshot.status, "verifying")
+        self.assertEqual(snapshot.type, "gpu-l4")
+
+        limits = await self.billing.fetch_limits()
+        self.assertEqual(limits.machine_types[0].type, "gpu-l4")
+
+        usage = await self.billing.fetch_sandbox_usage(sandbox_id="bx_future01")
+        self.assertEqual(usage.sandbox_type, "gpu-l4")
+        self.assertIsNone(usage.labels)
+
+        with self.assertRaises(ValueError):
+            CreateSandboxBody.model_validate({"type": "gpu-l4"})
+        with self.assertRaises(ValueError):
+            NetworkPolicyBody.model_validate({"inbound": "vpc-only"})
+
+    async def test_delete_accepts_any_2xx_and_unknown_operation_values(self) -> None:
+        self.replies.extend(
+            [
+                httpx.Response(
+                    202,
+                    json={
+                        "ok": True,
+                        "operation": {
+                            "id": "bdop_future",
+                            "kind": "sandbox",
+                            "targetId": SANDBOX_ID,
+                            "status": "purging",
+                            "stage": "draining_volumes",
+                        },
+                    },
+                ),
+                httpx.Response(200, json={}),
+                httpx.Response(204, content=b""),
+                httpx.Response(202, json={"ok": True, "operation": "opaque"}),
+            ]
+        )
+        operation = await self.sandboxes.delete_sandbox(sandbox_id=SANDBOX_ID)
+        self.assertIsNotNone(operation)
+        if operation is not None:
+            self.assertEqual(operation.status, "purging")
+            self.assertEqual(operation.stage, "draining_volumes")
+        self.assertIsNone(await self.sandboxes.delete_sandbox(sandbox_id=SANDBOX_ID))
+        self.assertIsNone(await self.sandboxes.delete_sandbox(sandbox_id=SANDBOX_ID))
+        self.assertIsNone(await self.sandboxes.delete_sandbox(sandbox_id=SANDBOX_ID))
 
     async def test_invalid_client_inputs_fail_before_io(self) -> None:
         with self.assertRaises(ValueError):

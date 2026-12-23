@@ -1,10 +1,18 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Annotated
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field, JsonValue
 
-from boat_api.enums import DeletionStage, DeletionStatus, InboundPolicy, NetworkMode, SandboxType
+from boat_api.enums import InboundPolicy, NetworkMode, SandboxType
 from boat_api.models import BoatModel, PageInfo
+
+
+def _none_to_empty_str(value: object) -> object:
+    return "" if value is None else value
+
+
+LenientStr = Annotated[str, BeforeValidator(_none_to_empty_str)]
 
 
 class NetworkPolicyBody(BoatModel):
@@ -19,24 +27,24 @@ class NetworkPolicyBody(BoatModel):
 
 class SandboxNetwork(BoatModel):
     mode: str | None = None
-    allow: list[str] = Field(default_factory=list)
+    allow: list[str] | None = None
     status: str | None = None
     inbound: str | None = None
-    inbound_allow: list[str] = Field(default_factory=list)
-    https_allow: list[str] = Field(default_factory=list)
+    inbound_allow: list[str] | None = None
+    https_allow: list[str] | None = None
     pending_reason: str | None = None
     api_bound: bool | None = None
     source: str | None = None
-    updated_at: datetime | None = None
+    updated_at: datetime | str | None = None
 
 
 class Sandbox(BoatModel):
     id: str
-    name: str = ""
-    state: str
-    type: SandboxType | None = None
-    vcpu: int | None = None
-    memory_gb: int | None = Field(default=None, alias="memoryGB")
+    name: LenientStr = ""
+    state: LenientStr = ""
+    type: str | None = None
+    vcpu: Decimal | None = None
+    memory_gb: Decimal | None = Field(default=None, alias="memoryGB")
     billing_multiplier: Decimal | None = None
     ip: str | None = None
     ipv6: str | None = None
@@ -47,15 +55,15 @@ class Sandbox(BoatModel):
     health_code: str | None = None
     setup_status: str | None = None
     setup_error: str | None = None
-    labels: dict[str, str] = Field(default_factory=dict)
-    ttl_seconds: int | None = None
+    labels: dict[str, JsonValue] | None = None
+    ttl_seconds: int | str | None = None
     snapshots: bool | None = None
     monitoring: bool | None = None
     network: SandboxNetwork | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
-    stopped_at: datetime | None = None
-    archive_after: datetime | None = None
+    created_at: datetime | str | None = None
+    updated_at: datetime | str | None = None
+    stopped_at: datetime | str | None = None
+    archive_after: datetime | str | None = None
 
 
 class ListSandboxesQuery(BoatModel):
@@ -127,28 +135,28 @@ class ResumeSandboxBody(BoatModel):
 
 class SandboxActionReply(BoatModel):
     id: str | None = None
-    status: str
+    status: LenientStr = ""
     sandbox: Sandbox | None = None
     forced: bool | None = None
     status_url: str | None = None
 
 
 class RecoverSandboxReply(BoatModel):
-    status: str
+    status: LenientStr = ""
     message: str | None = None
 
 
 class DeletionOperation(BoatModel):
-    id: str
-    kind: str
-    target_id: str
+    id: str | None = None
+    kind: str | None = None
+    target_id: str | None = None
     reason: str | None = None
-    status: DeletionStatus
-    stage: DeletionStage | None = None
-    attempt_count: int = 0
-    requested_at: datetime | None = None
-    expected_by: datetime | None = None
-    completed_at: datetime | None = None
+    status: str | None = None
+    stage: str | None = None
+    attempt_count: int | None = None
+    requested_at: datetime | str | None = None
+    expected_by: datetime | str | None = None
+    completed_at: datetime | str | None = None
 
 
 class DeletionOperationReply(BoatModel):

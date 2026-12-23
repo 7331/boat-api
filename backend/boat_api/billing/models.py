@@ -1,14 +1,13 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
-from boat_api.enums import SandboxType
 from boat_api.models import BoatModel
 
 
 class MachineTypeAvailability(BoatModel):
-    type: SandboxType
+    type: str
     available: bool
     reason: str | None = None
 
@@ -16,7 +15,7 @@ class MachineTypeAvailability(BoatModel):
 class PlanIncluded(BoatModel):
     vm_hours: Decimal
     vm_hours_remaining: Decimal
-    period_end: datetime | None = None
+    period_end: datetime | str | None = None
 
 
 class Wallet(BoatModel):
@@ -29,13 +28,13 @@ class OveragePrices(BoatModel):
 
 
 class Limits(BoatModel):
-    access_tier: str
+    access_tier: str | None = None
     can_start: bool
     blocked_reason: str | None = None
     start_blocked_reason: str | None = None
-    active_sandboxes: int
-    max_active_sandboxes: int
-    max_creation_requests_per_minute: int
+    active_sandboxes: int | None = None
+    max_active_sandboxes: int | None = None
+    max_creation_requests_per_minute: int | None = None
     max_creation_requests_per_day: int | None = None
     sandbox_plan_key: str | None = None
     sandbox_plan_dollars: Decimal | None = None
@@ -53,16 +52,16 @@ class Limits(BoatModel):
 
 class SandboxUsage(BoatModel):
     sandbox_id: str
-    sandbox_type: SandboxType
+    sandbox_type: str
     billing_multiplier: Decimal
-    since: datetime
-    until: datetime
+    since: datetime | str
+    until: datetime | str
     seconds: int
     dollars: Decimal
     seconds_per_dollar: int
     running: bool
-    labels: dict[str, str] = Field(default_factory=dict)
-    deleted_at: datetime | None = None
+    labels: dict[str, JsonValue] | None = None
+    deleted_at: datetime | str | None = None
     peak_memory_bytes: int | None = None
     peak_cpu: Decimal | None = None
     oom_kills: int | None = None
@@ -85,8 +84,8 @@ class UsageByLabelGroup(BoatModel):
 
 class UsageByLabel(BoatModel):
     group_by: str
-    since: datetime
-    until: datetime
+    since: datetime | str
+    until: datetime | str
     seconds_per_dollar: int
     groups: list[UsageByLabelGroup]
     total: UsageFigures
@@ -101,14 +100,14 @@ class SandboxCostPart(BoatModel):
 
 class SandboxCostRow(BoatModel):
     id: str
-    name: str = ""
-    state: str
-    type: SandboxType | None = None
+    name: str | None = ""
+    state: str | None = None
+    type: str | None = None
 
 
 class SandboxCosts(BoatModel):
-    since: datetime
-    until: datetime
+    since: datetime | str
+    until: datetime | str
     seconds: int
     dollars: Decimal
     sandboxes: list[SandboxCostRow]
@@ -132,4 +131,4 @@ class SandboxMetrics(BoatModel):
     range: str
     series: list[SandboxMetricPoint] = Field(default_factory=list)
     current: SandboxMetricPoint | None = None
-    deleted_at: datetime | None = None
+    deleted_at: datetime | str | None = None

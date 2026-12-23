@@ -1,19 +1,18 @@
 from datetime import datetime
 from decimal import Decimal
 
-from boat_api.enums import SandboxType, SavedSnapshotStatus
 from boat_api.models import BoatModel
 
 
 class SavedSnapshot(BoatModel):
     name: str
-    status: SavedSnapshotStatus
+    status: str
     error: str | None = None
     source_sandbox_id: str | None = None
     snapshot_id: str | None = None
-    type: SandboxType | None = None
+    type: str | None = None
     size_bytes: int | None = None
-    created_at: datetime | None = None
+    created_at: datetime | str | None = None
     starts: int | None = None
 
 
