@@ -1,6 +1,7 @@
 import asyncio
 from collections import deque
 from decimal import Decimal
+import gzip
 from typing import override
 import unittest
 
@@ -42,6 +43,32 @@ def sandbox_payload(**changes: object) -> dict[str, object]:
         "monitoring": True,
         **changes,
     }
+
+
+def read_all_text(error: httpx.HTTPError) -> str:
+    """All text reachable from the error, as an error reporter that keeps whole objects would store it."""
+    text: list[str] = []
+    seen: list[object] = []
+    waiting: list[object] = [error]
+    while waiting:
+        value = waiting.pop()
+        if any(value is other for other in seen):
+            continue
+        seen.append(value)
+        match value:
+            case str():
+                text.append(value)
+            case bytes():
+                text.append(value.decode("latin-1"))
+            case dict():
+                waiting.extend((*value.keys(), *value.values()))
+            case list() | tuple():
+                waiting.extend(value)
+            case BaseException():
+                waiting.extend((*vars(value).values(), *value.args, value.__cause__, value.__context__))
+            case _ if hasattr(value, "__dict__"):
+                waiting.extend(vars(value).values())
+    return "\n".join(text)
 
 
 class OfflineBoat(unittest.IsolatedAsyncioTestCase):
@@ -399,6 +426,61 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.sandboxes.delete_sandbox(sandbox_id=SANDBOX_ID))
         self.assertIsNone(await self.sandboxes.delete_sandbox(sandbox_id=SANDBOX_ID))
         self.assertIsNone(await self.sandboxes.delete_sandbox(sandbox_id=SANDBOX_ID))
+
+    async def test_errors_hold_neither_the_api_key_nor_the_command(self) -> None:
+        body = RunCommandBody(command="export PASSWORD=never-on-an-error")
+        for failure in (None, httpx.ReadTimeout("no answer")):
+            with self.subTest(failure=failure):
+                self.next_failure = failure
+                if failure is None:
+                    self.replies.append(
+                        httpx.Response(
+                            429,
+                            json={"ok": False, "code": "rate_limited", "message": "slow down"},
+                            headers={"Retry-After": "7"},
+                        )
+                    )
+                with self.assertRaises(httpx.HTTPError) as error:
+                    await self.commands.run_command(sandbox_id=SANDBOX_ID, body=body)
+                raised = error.exception
+                self.assertEqual(raised.request.method, "POST")
+                self.assertTrue(raised.request.url.path.endswith(f"/sandboxes/{SANDBOX_ID}/commands"))
+                self.assertIn(API_KEY.get_secret_value(), self.requests[-1].headers["Authorization"])
+                held = read_all_text(raised)
+                self.assertNotIn(API_KEY.get_secret_value(), held)
+                self.assertNotIn("never-on-an-error", held)
+                match raised:
+                    case httpx.HTTPStatusError(response=response):
+                        self.assertEqual(response.status_code, httpx.codes.TOO_MANY_REQUESTS)
+                        self.assertEqual(response.headers["Retry-After"], "7")
+                        envelope = parse_error_envelope(response=response)
+                        self.assertEqual(envelope.code if envelope else None, "rate_limited")
+                    case _:
+                        self.assertIs(type(raised), httpx.ReadTimeout)
+                        self.assertEqual(str(raised), "no answer")
+
+    async def test_compressed_error_reply_stays_readable(self) -> None:
+        self.replies.append(
+            httpx.Response(
+                404,
+                headers={"Content-Encoding": "gzip"},
+                content=gzip.compress(b'{"ok": false, "code": "not_found", "message": "gone"}'),
+            )
+        )
+        with self.assertRaises(httpx.HTTPStatusError) as error:
+            await self.sandboxes.fetch_sandbox(sandbox_id=SANDBOX_ID)
+        envelope = parse_error_envelope(response=error.exception.response)
+        self.assertEqual(envelope.code if envelope else None, "not_found")
+
+    async def test_api_key_that_is_not_a_valid_header_is_not_printed(self) -> None:
+        async with await asyncio.start_server(lambda _, writer: writer.close(), "127.0.0.1", 0) as server:
+            host, port = server.sockets[0].getsockname()
+            async with open_httpx_client(
+                api_key=SecretStr("never-printed\n"), base_url=f"http://{host}:{port}"
+            ) as httpx_client:
+                with self.assertRaises(httpx.LocalProtocolError) as error:
+                    await BillingAPI(httpx_client=httpx_client).fetch_limits()
+        self.assertNotIn("never-printed", read_all_text(error.exception))
 
     async def test_invalid_client_inputs_fail_before_io(self) -> None:
         with self.assertRaises(ValueError):
