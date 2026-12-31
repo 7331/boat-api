@@ -50,7 +50,7 @@ Open one HTTPX client for the lifetime of your application and pass it to the se
 
 `open_httpx_client` retries transient `GET` and `DELETE` failures (HTTP 429 honoring `Retry-After`, and 5xx) with a bounded backoff. Non-idempotent `POST` and `PATCH` requests are never retried by the transport; pass `idempotency_key=` on `create_sandbox` when replaying an uncertain create.
 
-All methods call `response.raise_for_status()` and propagate `httpx.HTTPStatusError`. Use `parse_error_envelope(response=error.response)` to read Boat's structured error `code`, `message` and `request_id`.
+All methods raise `httpx.HTTPStatusError` when Boat refuses a request and `httpx.RequestError` when the connection fails. `error.request` holds only the method and URL, never the API key or the request body. Use `parse_error_envelope(response=error.response)` to read Boat's structured error `code`, `message` and `request_id`.
 
 ## Development
 
