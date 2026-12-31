@@ -16,6 +16,8 @@ RETRYABLE_STATUSES: Final[list[int]] = [
 
 
 class BoatAuth(httpx.Auth):
+    """Puts the API key, and the organization if there is one, on every request."""
+
     def __init__(self, *, api_key: SecretStr, org: str | None = None) -> None:
         if not api_key.get_secret_value().strip():
             raise ValueError("The Boat API key must not be empty")

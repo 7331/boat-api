@@ -1,26 +1,37 @@
 import asyncio
 from collections import deque
+from datetime import UTC, datetime
 from decimal import Decimal
 import gzip
 from typing import override
 import unittest
 
+import httpx
+from pydantic import JsonValue, SecretStr, TypeAdapter
+
 from boat_api.billing.service import BillingAPI
 from boat_api.client import open_httpx_client, parse_error_envelope
 from boat_api.commands.models import RunCommandBody
 from boat_api.commands.service import CommandsAPI
-from boat_api.enums import DeletionStatus, InboundPolicy, NetworkMode, SandboxType, SavedSnapshotStatus
+from boat_api.enums import (
+    DeletionStatus,
+    InboundPolicy,
+    NetworkMode,
+    SandboxState,
+    SandboxType,
+    SavedSnapshotStatus,
+)
 from boat_api.sandboxes.models import (
     CreateSandboxBody,
     ListSandboxesQuery,
     NetworkPolicyBody,
+    ResumeSandboxBody,
+    StopSandboxBody,
     UpdateSandboxBody,
 )
 from boat_api.sandboxes.service import SandboxesAPI
 from boat_api.snapshots.models import SaveSnapshotBody
 from boat_api.snapshots.service import SnapshotsAPI
-import httpx
-from pydantic import JsonValue, SecretStr, TypeAdapter
 
 API_KEY = SecretStr("boat_test_secret_token_never_log")
 SANDBOX_ID = "bx_23456789"
@@ -96,6 +107,23 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
             self.next_failure = None
             raise failure
         return self.replies.popleft()
+
+    def check_request(
+        self, method: str, *, path: str, params: dict[str, str] | None = None, body: dict[str, object] | None = None
+    ) -> None:
+        """Exactly one request was sent since the last check, and this is all of it."""
+        self.assertEqual(len(self.requests), 1)
+        sent = self.requests.pop()
+        self.assertEqual((sent.method, sent.url.path), (method, f"/api/v1{path}"))
+        self.assertEqual(dict(sent.url.params), params or {})
+        self.assertEqual(sent.headers["Authorization"], f"Bearer {API_KEY.get_secret_value()}")
+        self.assertEqual(sent.headers["X-Boat-Org"], "portal-org")
+        self.assertEqual(sent.headers["Accept"], "application/json")
+        if body is None:
+            self.assertEqual(sent.content, b"")
+        else:
+            self.assertEqual(sent.headers["Content-Type"], "application/json")
+            self.assertEqual(JSON_OBJECT.validate_json(sent.content), body)
 
     async def test_create_sandbox_wire_payload_and_no_post_retry(self) -> None:
         self.replies.append(
@@ -279,7 +307,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
             sandbox_id=SANDBOX_ID,
             body=RunCommandBody(command="echo ok", timeout_seconds=10),
         )
-        self.assertEqual(command.output, "ok")
+        self.assertEqual((command.stdout, command.stderr), ("ok\n", ""))
 
         snapshot = await self.snapshots.save_snapshot(
             body=SaveSnapshotBody(sandbox_id=SANDBOX_ID, name="rift-cpu-v1", exact=True)
@@ -298,6 +326,196 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
         metrics = await self.billing.fetch_sandbox_metrics(sandbox_id=SANDBOX_ID, window="15m")
         self.assertEqual(metrics.series[0].mem_used_mb, 2500)
+
+    async def test_stop_sandbox(self) -> None:
+        reply = {"ok": True, "id": SANDBOX_ID, "status": "archiving", "sandbox": sandbox_payload(state="archiving")}
+        self.replies.extend(
+            [httpx.Response(202, json=reply), httpx.Response(200, json={**reply, "forced": True, "sandbox": None})]
+        )
+        stopping = await self.sandboxes.stop_sandbox(sandbox_id=SANDBOX_ID)
+        self.check_request("POST", path=f"/sandboxes/{SANDBOX_ID}/stop", body={})
+        self.assertEqual((stopping.id, stopping.status), (SANDBOX_ID, "archiving"))
+        self.assertEqual(stopping.sandbox.state if stopping.sandbox else None, SandboxState.ARCHIVING)
+
+        forced = await self.sandboxes.stop_sandbox(
+            sandbox_id=SANDBOX_ID, body=StopSandboxBody(force=True, exact=False, require_disk_retention=True)
+        )
+        self.check_request(
+            "POST",
+            path=f"/sandboxes/{SANDBOX_ID}/stop",
+            body={"force": True, "exact": False, "requireDiskRetention": True},
+        )
+        self.assertTrue(forced.forced)
+        self.assertIsNone(forced.sandbox)
+
+    async def test_resume_sandbox(self) -> None:
+        reply = {"ok": True, "id": SANDBOX_ID, "status": "resuming", "sandbox": sandbox_payload(state="provisioning")}
+        self.replies.extend([httpx.Response(202, json=reply), httpx.Response(202, json=reply)])
+        resuming = await self.sandboxes.resume_sandbox(sandbox_id=SANDBOX_ID)
+        self.check_request("POST", path=f"/sandboxes/{SANDBOX_ID}/resume", body={})
+        self.assertEqual((resuming.id, resuming.status), (SANDBOX_ID, "resuming"))
+        self.assertEqual(resuming.sandbox.state if resuming.sandbox else None, SandboxState.PROVISIONING)
+
+        await self.sandboxes.resume_sandbox(
+            sandbox_id=SANDBOX_ID,
+            body=ResumeSandboxBody(fail_fast=True, type=SandboxType.LARGE, no_env=True, ttl_seconds=None),
+        )
+        self.check_request(
+            "POST",
+            path=f"/sandboxes/{SANDBOX_ID}/resume",
+            body={"failFast": True, "type": "large", "noEnv": True, "ttlSeconds": None},
+        )
+
+    async def test_recover_sandbox(self) -> None:
+        self.replies.append(
+            httpx.Response(200, json={"ok": True, "status": "recovering", "message": "Restarting the boat agent."})
+        )
+        reply = await self.sandboxes.recover_sandbox(sandbox_id=SANDBOX_ID)
+        self.check_request("POST", path=f"/sandboxes/{SANDBOX_ID}/recover")
+        self.assertEqual((reply.status, reply.message), ("recovering", "Restarting the boat agent."))
+
+    async def test_fetch_deletion_operation(self) -> None:
+        self.replies.append(
+            httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "operation": {
+                        "id": "bdop_1",
+                        "kind": "sandbox",
+                        "targetId": SANDBOX_ID,
+                        "reason": "explicit",
+                        "status": "completed",
+                        "stage": "completed",
+                        "attemptCount": 1,
+                        "requestedAt": "2026-12-23T00:00:00Z",
+                        "completedAt": "2026-12-23T00:05:00Z",
+                    },
+                },
+            )
+        )
+        operation = await self.sandboxes.fetch_deletion_operation(operation_id="bdop_1")
+        self.check_request("GET", path="/deletion-operations/bdop_1")
+        self.assertEqual((operation.id, operation.target_id), ("bdop_1", SANDBOX_ID))
+        self.assertEqual(operation.status, DeletionStatus.COMPLETED)
+        self.assertEqual(operation.completed_at, datetime(2026, 12, 23, 0, 5, tzinfo=UTC))
+
+    async def test_fetch_and_update_network_policy(self) -> None:
+        network = {"mode": "allow", "allow": ["github.com"], "inbound": "boat-only", "status": "enforced"}
+        self.replies.extend(
+            [
+                httpx.Response(200, json={"ok": True, "network": {**network, "inboundAllow": ["192.0.2.7"]}}),
+                httpx.Response(202, json={"ok": True, "network": {**network, "status": "pending"}}),
+            ]
+        )
+        fetched = await self.sandboxes.fetch_network_policy(sandbox_id=SANDBOX_ID, include="inboundAllow")
+        self.check_request("GET", path=f"/sandboxes/{SANDBOX_ID}/network", params={"include": "inboundAllow"})
+        self.assertEqual((fetched.mode, fetched.allow), (NetworkMode.ALLOW, ["github.com"]))
+        self.assertEqual((fetched.inbound, fetched.inbound_allow), (InboundPolicy.BOAT_ONLY, ["192.0.2.7"]))
+
+        updated = await self.sandboxes.update_network_policy(
+            sandbox_id=SANDBOX_ID,
+            body=NetworkPolicyBody(
+                mode=NetworkMode.ALLOW,
+                allow=["github.com"],
+                inbound=InboundPolicy.BOAT_ONLY,
+                inbound_allow_add=["192.0.2.8"],
+            ),
+            include="access",
+        )
+        self.check_request(
+            "PUT",
+            path=f"/sandboxes/{SANDBOX_ID}/network",
+            params={"include": "access"},
+            body={
+                "mode": "allow",
+                "allow": ["github.com"],
+                "inbound": "boat-only",
+                "inboundAllowAdd": ["192.0.2.8"],
+            },
+        )
+        self.assertEqual(updated.status, "pending")
+
+    async def test_list_and_delete_saved_snapshots(self) -> None:
+        self.replies.extend(
+            [
+                httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "snapshots": [{"name": "rift-cpu-v1", "status": "ready", "sizeBytes": 1024, "starts": 3}],
+                        "allowance": {"org": None, "included": 10, "used": 1, "extra": 0, "extraDailyDollars": 0.0448},
+                    },
+                ),
+                httpx.Response(200, json={"ok": True, "name": "rift-cpu-v1", "status": "deleted"}),
+            ]
+        )
+        saved = await self.snapshots.list_saved_snapshots(name_prefix="rift-", include="starts")
+        self.check_request("GET", path="/saved-snapshots", params={"namePrefix": "rift-", "include": "starts"})
+        self.assertEqual([snapshot.name for snapshot in saved.snapshots], ["rift-cpu-v1"])
+        self.assertEqual((saved.snapshots[0].size_bytes, saved.snapshots[0].starts), (1024, 3))
+        self.assertIsNotNone(saved.allowance)
+        if saved.allowance is not None:
+            self.assertEqual((saved.allowance.included, saved.allowance.used), (10, 1))
+            self.assertEqual(saved.allowance.extra_daily_dollars, Decimal("0.0448"))
+
+        deleted = await self.snapshots.delete_saved_snapshot(name="rift-cpu-v1")
+        self.check_request("DELETE", path="/saved-snapshots/rift-cpu-v1")
+        self.assertEqual((deleted.name, deleted.status), ("rift-cpu-v1", "deleted"))
+
+    async def test_fetch_usage_by_label(self) -> None:
+        self.replies.append(
+            httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "groupBy": "label:lane",
+                    "since": "2026-12-01T00:00:00Z",
+                    "until": "2026-12-06T12:00:00Z",
+                    "secondsPerDollar": 100000,
+                    "groups": [
+                        {"value": "rift-cpu", "sandboxes": 120, "seconds": 691200, "dollars": 6.912, "hours": 192},
+                        {"value": None, "sandboxes": 2, "seconds": 7200, "dollars": 0.072, "hours": 2},
+                    ],
+                    "total": {"sandboxes": 122, "seconds": 698400, "dollars": 6.984, "hours": 194},
+                    "hasMore": False,
+                },
+            )
+        )
+        usage = await self.billing.fetch_usage_by_label(group_by="label:lane", since="2026-12-01T00:00:00Z")
+        self.check_request("GET", path="/usage", params={"groupBy": "label:lane", "since": "2026-12-01T00:00:00Z"})
+        self.assertEqual([group.value for group in usage.groups], ["rift-cpu", None])
+        self.assertEqual(usage.groups[0].dollars, Decimal("6.912"))
+        self.assertEqual((usage.total.sandboxes, usage.total.dollars), (122, Decimal("6.984")))
+
+    async def test_fetch_sandbox_costs(self) -> None:
+        self.replies.append(
+            httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "since": "2026-12-01T00:00:00Z",
+                    "until": "2026-12-05T09:30:00Z",
+                    "seconds": 2520000,
+                    "dollars": 25.2,
+                    "sandboxes": [
+                        {
+                            "id": SANDBOX_ID,
+                            "state": "ready",
+                            "cost": {"since": "2026-12-01T00:00:00Z", "seconds": 360000, "dollars": 3.6},
+                        },
+                    ],
+                    "others": {"count": 0, "seconds": 0, "dollars": 0},
+                    "deleted": {"count": 37, "seconds": 2160000, "dollars": 21.6},
+                },
+            )
+        )
+        costs = await self.billing.fetch_sandbox_costs(include="awakeSince")
+        self.check_request("GET", path="/sandboxes/costs", params={"include": "awakeSince"})
+        self.assertEqual((costs.dollars, costs.deleted.dollars), (Decimal("25.2"), Decimal("21.6")))
+        self.assertEqual((costs.sandboxes[0].id, costs.others.count), (SANDBOX_ID, 0))
+        self.assertIsNone(costs.sandboxes[0].name)
+        self.assertEqual(costs.sandboxes[0].cost.dollars if costs.sandboxes[0].cost else None, Decimal("3.6"))
 
     async def test_responses_accept_unknown_values_while_requests_stay_strict(self) -> None:
         self.replies.extend(
@@ -369,7 +587,8 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
         )
         page = await self.sandboxes.list_sandboxes()
         first = page.sandboxes[0]
-        self.assertEqual(first.name, "")
+        self.assertIsNone(first.name)
+        self.assertEqual(first.state, "migrating")
         self.assertEqual(first.type, "gpu-l4")
         self.assertEqual(first.memory_gb, Decimal("1.5"))
         self.assertEqual(first.vcpu, Decimal("0.5"))
@@ -396,6 +615,14 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
             CreateSandboxBody.model_validate({"type": "gpu-l4"})
         with self.assertRaises(ValueError):
             NetworkPolicyBody.model_validate({"inbound": "vpc-only"})
+
+    def test_misspelled_request_field_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, "ttl_secnds"):
+            CreateSandboxBody.model_validate({"name": "web-1", "ttl_secnds": 600})
+        with self.assertRaisesRegex(ValueError, "lable"):
+            ListSandboxesQuery.model_validate({"lable": "lane=rift-cpu"})
+        with self.assertRaisesRegex(ValueError, "timeout"):
+            RunCommandBody.model_validate({"command": "true", "timeout": 10})
 
     async def test_delete_accepts_any_2xx_and_unknown_operation_values(self) -> None:
         self.replies.extend(

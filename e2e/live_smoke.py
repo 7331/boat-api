@@ -3,21 +3,21 @@ from pathlib import Path
 from secrets import token_hex
 import sys
 
-from boat_api.billing.service import BillingAPI
-from boat_api.client import open_httpx_client, parse_error_envelope
-from boat_api.commands.models import RunCommandBody
-from boat_api.commands.service import CommandsAPI
-from boat_api.enums import InboundPolicy, SandboxType
-from boat_api.sandboxes.models import CreateSandboxBody, ListSandboxesQuery, NetworkPolicyBody, UpdateSandboxBody
-from boat_api.sandboxes.service import SandboxesAPI
-from boat_api.snapshots.service import SnapshotsAPI
 import httpx
 from pydantic import SecretStr
 import structlog
 import uvloop
 
+from boat_api.billing.service import BillingAPI
+from boat_api.client import open_httpx_client, parse_error_envelope
+from boat_api.commands.models import RunCommandBody
+from boat_api.commands.service import CommandsAPI
+from boat_api.enums import FAILED_STATES, READY_STATES, InboundPolicy, SandboxType
+from boat_api.sandboxes.models import CreateSandboxBody, ListSandboxesQuery, NetworkPolicyBody, UpdateSandboxBody
+from boat_api.sandboxes.service import SandboxesAPI
+from boat_api.snapshots.service import SnapshotsAPI
+
 logger = structlog.get_logger(__name__)
-READY_STATES = frozenset({"ready", "idle", "running"})
 
 
 def read_api_key(*, path: Path) -> SecretStr:
@@ -60,7 +60,7 @@ async def exercise_ephemeral_sandbox(
                 current = await sandboxes.fetch_sandbox(sandbox_id=sandbox_id)
                 if current.state in READY_STATES:
                     break
-                if current.state in {"error", "cancelled"}:
+                if current.state in FAILED_STATES:
                     raise RuntimeError(f"Sandbox {sandbox_id} failed: {current.error or current.state}")
                 await asyncio.sleep(2)
 
@@ -80,19 +80,14 @@ async def exercise_ephemeral_sandbox(
             ttl_seconds=updated.ttl_seconds,
             inbound=network.inbound,
             exit_code=command.exit_code,
-            output=command.output,
+            stdout=command.stdout,
+            stderr=command.stderr,
             seconds=usage.seconds,
             dollars=str(usage.dollars),
         )
     except httpx.HTTPStatusError as error:
-        envelope = parse_error_envelope(response=error.response)
-        logger.exception(
-            "smoke_http_error",
-            status=error.response.status_code,
-            code=envelope.code if envelope else None,
-            message=envelope.message if envelope else None,
-            ci=ci,
-        )
+        if envelope := parse_error_envelope(response=error.response):
+            error.add_note(f"Boat says {envelope.code}: {envelope.message}")
         raise
     finally:
         operation = await sandboxes.delete_sandbox(sandbox_id=sandbox_id)
@@ -105,12 +100,11 @@ async def exercise_ephemeral_sandbox(
 
 
 async def main() -> None:
-    args = sys.argv[1:]
-    if not args:
+    if not (arguments := sys.argv[1:]):
         raise SystemExit("Usage: python -m e2e.live_smoke <boat_key_file> [--write] [--ci]")
-    key_file = Path(args[0])
-    write_mode = "--write" in args[1:]
-    ci_mode = "--ci" in args[1:]
+    key_file = Path(arguments[0])
+    write_mode = "--write" in arguments[1:]
+    ci_mode = "--ci" in arguments[1:]
     api_key = read_api_key(path=key_file)
 
     async with open_httpx_client(api_key=api_key, timeout_seconds=30) as httpx_client:

@@ -8,6 +8,8 @@ logger = structlog.get_logger(__name__)
 
 
 class BillingAPI:
+    """Reads the plan's limits, and what sandboxes used and cost. It changes nothing."""
+
     def __init__(self, *, httpx_client: httpx.AsyncClient) -> None:
         self.httpx_client = httpx_client
         self.sender = RequestSender()

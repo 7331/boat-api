@@ -1,21 +1,13 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
 
-from pydantic import BeforeValidator, Field, JsonValue
+from pydantic import Field, JsonValue
 
 from boat_api.enums import InboundPolicy, NetworkMode, SandboxType
-from boat_api.models import BoatModel, PageInfo
+from boat_api.models import BoatModel, BoatRequest, PageInfo, SandboxSummary
 
 
-def _none_to_empty_str(value: object) -> object:
-    return "" if value is None else value
-
-
-LenientStr = Annotated[str, BeforeValidator(_none_to_empty_str)]
-
-
-class NetworkPolicyBody(BoatModel):
+class NetworkPolicyBody(BoatRequest):
     mode: NetworkMode | None = None
     allow: list[str] | None = None
     inbound: InboundPolicy | None = None
@@ -38,11 +30,7 @@ class SandboxNetwork(BoatModel):
     updated_at: datetime | str | None = None
 
 
-class Sandbox(BoatModel):
-    id: str
-    name: LenientStr = ""
-    state: LenientStr = ""
-    type: str | None = None
+class Sandbox(SandboxSummary):
     vcpu: Decimal | None = None
     memory_gb: Decimal | None = Field(default=None, alias="memoryGB")
     billing_multiplier: Decimal | None = None
@@ -66,7 +54,7 @@ class Sandbox(BoatModel):
     archive_after: datetime | str | None = None
 
 
-class ListSandboxesQuery(BoatModel):
+class ListSandboxesQuery(BoatRequest):
     limit: int | None = None
     cursor: str | None = None
     state: str | None = None
@@ -84,16 +72,19 @@ class SandboxPage(BoatModel):
     page_info: PageInfo = PageInfo()
 
 
-class CreateSandboxBody(BoatModel):
+class StartSandboxBody(BoatRequest):
     type: SandboxType | None = None
-    name: str | None = None
-    labels: dict[str, str] | None = None
     ttl_seconds: int | None = None
     no_env: bool | None = None
+    fail_fast: bool | None = None
+
+
+class CreateSandboxBody(StartSandboxBody):
+    name: str | None = None
+    labels: dict[str, str] | None = None
     snapshots: bool | None = None
     monitoring: bool | None = None
     network: NetworkPolicyBody | None = None
-    fail_fast: bool | None = None
     from_snapshot: str | None = Field(default=None, alias="from")
     ci: bool | None = None
     setup_script: str | None = None
@@ -112,7 +103,7 @@ class SandboxInfoReply(BoatModel):
     sandbox: Sandbox
 
 
-class UpdateSandboxBody(BoatModel):
+class UpdateSandboxBody(BoatRequest):
     name: str | None = None
     labels: dict[str, str] | None = None
     ttl_seconds: int | None = None
@@ -120,29 +111,26 @@ class UpdateSandboxBody(BoatModel):
     subdomain: str | None = None
 
 
-class StopSandboxBody(BoatModel):
+class StopSandboxBody(BoatRequest):
     require_disk_retention: bool | None = None
     force: bool | None = None
     exact: bool | None = None
 
 
-class ResumeSandboxBody(BoatModel):
-    fail_fast: bool | None = None
-    type: SandboxType | None = None
-    no_env: bool | None = None
-    ttl_seconds: int | None = None
+class ResumeSandboxBody(StartSandboxBody):
+    """A type or TTL that is left out stays what it was before the stop."""
 
 
 class SandboxActionReply(BoatModel):
     id: str | None = None
-    status: LenientStr = ""
+    status: str | None = None
     sandbox: Sandbox | None = None
     forced: bool | None = None
     status_url: str | None = None
 
 
 class RecoverSandboxReply(BoatModel):
-    status: LenientStr = ""
+    status: str | None = None
     message: str | None = None
 
 

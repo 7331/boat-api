@@ -1,7 +1,7 @@
-from boat_api.models import BoatModel
+from boat_api.models import BoatModel, BoatRequest
 
 
-class RunCommandBody(BoatModel):
+class RunCommandBody(BoatRequest):
     command: str
     cwd: str | None = None
     env: dict[str, str] | None = None
@@ -22,7 +22,3 @@ class CommandResult(BoatModel):
     stderr_truncated: bool = False
     timed_out: bool = False
     cwd: str | None = None
-
-    @property
-    def output(self) -> str:
-        return f"{self.stdout}{self.stderr}".strip()
