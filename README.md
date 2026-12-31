@@ -2,7 +2,7 @@
 
 An async Python 3.14+ library for the [Boat Public API v1](https://docs.boat.dev/api/v1).
 
-Use `uv add --editable ../boat-api/backend` from a neighboring Python project.
+Use `uv add --editable ../boat-api` from a neighboring Python project.
 
 ## Quickstart
 
@@ -41,10 +41,10 @@ Open one HTTPX client for the lifetime of your application and pass it to the se
 
 | Service | Operations |
 | --- | --- |
-| [sandboxes](backend/boat_api/sandboxes/service.py) | List, fetch, create (with `Idempotency-Key`, labels, `snapshots=False`, `ci`, `from`, network policy), update (`extendOnly`, `ttlSeconds`), stop, resume, recover, delete (`X-Ascii-Confirm-Delete`), deletion operations, network policy |
-| [commands](backend/boat_api/commands/service.py) | Run commands inside a sandbox |
-| [snapshots](backend/boat_api/snapshots/service.py) | List, fetch, save (`exact=True`) and delete saved snapshots |
-| [billing](backend/boat_api/billing/service.py) | Limits, per-sandbox usage, usage by label, monthly costs and sandbox CPU/RAM/IO metrics |
+| [sandboxes](boat_api/sandboxes/service.py) | List, fetch, create (with `Idempotency-Key`, labels, `snapshots=False`, `ci`, `from`, network policy), update (`extendOnly`, `ttlSeconds`), stop, resume, recover, delete (`X-Ascii-Confirm-Delete`), deletion operations, network policy |
+| [commands](boat_api/commands/service.py) | Run commands inside a sandbox |
+| [snapshots](boat_api/snapshots/service.py) | List, fetch, save (`exact=True`) and delete saved snapshots |
+| [billing](boat_api/billing/service.py) | Limits, per-sandbox usage, usage by label, monthly costs and sandbox CPU/RAM/IO metrics |
 
 ## Retries and errors
 

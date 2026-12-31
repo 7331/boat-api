@@ -5,6 +5,9 @@ import gzip
 from typing import override
 import unittest
 
+import httpx
+from pydantic import JsonValue, SecretStr, TypeAdapter
+
 from boat_api.billing.service import BillingAPI
 from boat_api.client import open_httpx_client, parse_error_envelope
 from boat_api.commands.models import RunCommandBody
@@ -19,8 +22,6 @@ from boat_api.sandboxes.models import (
 from boat_api.sandboxes.service import SandboxesAPI
 from boat_api.snapshots.models import SaveSnapshotBody
 from boat_api.snapshots.service import SnapshotsAPI
-import httpx
-from pydantic import JsonValue, SecretStr, TypeAdapter
 
 API_KEY = SecretStr("boat_test_secret_token_never_log")
 SANDBOX_ID = "bx_23456789"

@@ -3,6 +3,11 @@ from pathlib import Path
 from secrets import token_hex
 import sys
 
+import httpx
+from pydantic import SecretStr
+import structlog
+import uvloop
+
 from boat_api.billing.service import BillingAPI
 from boat_api.client import open_httpx_client, parse_error_envelope
 from boat_api.commands.models import RunCommandBody
@@ -11,10 +16,6 @@ from boat_api.enums import InboundPolicy, SandboxType
 from boat_api.sandboxes.models import CreateSandboxBody, ListSandboxesQuery, NetworkPolicyBody, UpdateSandboxBody
 from boat_api.sandboxes.service import SandboxesAPI
 from boat_api.snapshots.service import SnapshotsAPI
-import httpx
-from pydantic import SecretStr
-import structlog
-import uvloop
 
 logger = structlog.get_logger(__name__)
 READY_STATES = frozenset({"ready", "idle", "running"})

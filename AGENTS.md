@@ -1,6 +1,6 @@
 # Boat API
 
-Use Python 3.14 or later. Read [the design guide](BACKEND-API.md) before changing an interface.
+Use Python 3.14 or later. Read [the design guide](ARCHITECTURE.md) before changing an interface.
 
 This is a library. Keep the package markers empty and the endpoint groups one directory deep. A domain owns its `service.py`, `models.py` and any domain-specific `enums.py`. Keep the HTTPX factory and Bearer auth in `client.py`. Applications construct the domain services directly. Applications own API key files, caches, spend caps, pooling, bootstrap scripts, persistence and structlog configuration.
 

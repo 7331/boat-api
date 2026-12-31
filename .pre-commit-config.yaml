@@ -11,17 +11,15 @@ repos:
     hooks:
       - id: lint-fix
         name: Lint changed Python files
-        entry: uv run --project backend --locked ruff check --fix --force-exclude
+        entry: uv run --locked ruff check --fix --force-exclude
         language: system
-        files: ^(backend|e2e)/
         types: [python]
         require_serial: true
         stages: [pre-commit]
       - id: format-fix
         name: Format changed Python files
-        entry: uv run --project backend --locked ruff format --force-exclude
+        entry: uv run --locked ruff format --force-exclude
         language: system
-        files: ^(backend|e2e)/
         types: [python]
         require_serial: true
         stages: [pre-commit]
@@ -34,51 +32,51 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
-      - id: backend-sync
+      - id: sync
         name: Install locked dependencies
-        entry: uv sync --locked --quiet --project backend
+        entry: uv sync --locked --quiet
         language: system
         pass_filenames: false
         always_run: true
-      - id: backend-format
+      - id: format
         name: Check formatting
-        entry: uv run --directory backend --locked ruff format --check . ../e2e
+        entry: uv run --locked ruff format --check
         language: system
         pass_filenames: false
         always_run: true
-      - id: backend-lint
+      - id: lint
         name: Check lint rules
-        entry: uv run --directory backend --locked ruff check . ../e2e
+        entry: uv run --locked ruff check
         language: system
         pass_filenames: false
         always_run: true
-      - id: backend-types
+      - id: types
         name: Check types
-        entry: uv run --directory backend --locked ty check . ../e2e
+        entry: uv run --locked ty check
         language: system
         pass_filenames: false
         always_run: true
-      - id: backend-rules
+      - id: rules
         name: Verify Ruff and ty on invalid samples
-        entry: uv run --directory backend --locked python tools/check_lint_rules.py
+        entry: uv run --locked python tools/check_lint_rules.py
         language: system
         pass_filenames: false
         always_run: true
-      - id: backend-dependencies
+      - id: dependencies
         name: Check dependencies
-        entry: uv run --directory backend --locked deptry .
+        entry: uv run --locked deptry .
         language: system
         pass_filenames: false
         always_run: true
-      - id: backend-imports
+      - id: imports
         name: Check import boundaries
-        entry: uv run --directory backend --locked lint-imports
+        entry: uv run --locked lint-imports
         language: system
         pass_filenames: false
         always_run: true
-      - id: offline-contracts
-        name: Exercise the offline Boat API tests
-        entry: uv run --project backend --locked python -m unittest e2e.offline_boat
+      - id: offline-tests
+        name: Run the offline tests
+        entry: uv run --locked python -m unittest discover -s tests
         language: system
         pass_filenames: false
         always_run: true

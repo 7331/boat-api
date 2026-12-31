@@ -74,6 +74,7 @@ force-sort-within-sections = true
 
 [tool.ruff.lint.per-file-ignores]
 "tools/check_lint_rules.py" = ["S603"]
+"tests/*.py" = ["PT009", "PT027"]
 
 [tool.ty.environment]
 python-version = "3.14"
@@ -92,6 +93,9 @@ disjoint-cast = "error"
 missing-override-decorator = "error"
 unused-ignore-comment = "error"
 
+[tool.deptry]
+extend_exclude = ["e2e", "tools"]
+
 [tool.importlinter]
 root_package = "boat_api"
 include_external_packages = true
@@ -102,7 +106,7 @@ type = "layers"
 containers = ["boat_api"]
 layers = [
     "sandboxes | commands | snapshots | billing",
-    "client",
+    "client | request_sender",
     "models | enums",
 ]
 
