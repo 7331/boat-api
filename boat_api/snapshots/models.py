@@ -19,11 +19,11 @@ class SavedSnapshot(BoatModel):
 class SavedSnapshotAllowance(BoatModel):
     org: str | None = None
     org_name: str | None = None
-    included: int = 0
-    used: int = 0
-    extra: int = 0
-    extra_monthly_dollars: Decimal = Decimal(0)
-    extra_daily_dollars: Decimal = Decimal(0)
+    included: int | None = None
+    used: int | None = None
+    extra: int | None = None
+    extra_monthly_dollars: Decimal | None = None
+    extra_daily_dollars: Decimal | None = None
 
 
 class SavedSnapshotListReply(BoatModel):

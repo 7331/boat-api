@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from pydantic import Field, JsonValue
 
-from boat_api.models import BoatModel
+from boat_api.models import BoatModel, SandboxSummary
 
 
 class MachineTypeAvailability(BoatModel):
@@ -76,10 +76,10 @@ class UsageFigures(BoatModel):
 
 class UsageByLabelGroup(BoatModel):
     value: str | None = None
-    sandboxes: int = 0
-    seconds: int = 0
-    dollars: Decimal = Decimal(0)
-    hours: Decimal = Decimal(0)
+    sandboxes: int | None = None
+    seconds: int | None = None
+    dollars: Decimal | None = None
+    hours: Decimal | None = None
 
 
 class UsageByLabel(BoatModel):
@@ -98,11 +98,14 @@ class SandboxCostPart(BoatModel):
     dollars: Decimal
 
 
-class SandboxCostRow(BoatModel):
-    id: str
-    name: str | None = ""
-    state: str | None = None
-    type: str | None = None
+class SandboxCost(BoatModel):
+    since: datetime | str
+    seconds: int
+    dollars: Decimal
+
+
+class SandboxCostRow(SandboxSummary):
+    cost: SandboxCost | None = None
 
 
 class SandboxCosts(BoatModel):

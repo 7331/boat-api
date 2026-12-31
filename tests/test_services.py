@@ -307,7 +307,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
             sandbox_id=SANDBOX_ID,
             body=RunCommandBody(command="echo ok", timeout_seconds=10),
         )
-        self.assertEqual(command.output, "ok")
+        self.assertEqual((command.stdout, command.stderr), ("ok\n", ""))
 
         snapshot = await self.snapshots.save_snapshot(
             body=SaveSnapshotBody(sandbox_id=SANDBOX_ID, name="rift-cpu-v1", exact=True)
@@ -498,7 +498,13 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                     "until": "2026-12-05T09:30:00Z",
                     "seconds": 2520000,
                     "dollars": 25.2,
-                    "sandboxes": [{"id": SANDBOX_ID, "name": "rift-cpu-01", "state": "ready", "type": "default"}],
+                    "sandboxes": [
+                        {
+                            "id": SANDBOX_ID,
+                            "state": "ready",
+                            "cost": {"since": "2026-12-01T00:00:00Z", "seconds": 360000, "dollars": 3.6},
+                        },
+                    ],
                     "others": {"count": 0, "seconds": 0, "dollars": 0},
                     "deleted": {"count": 37, "seconds": 2160000, "dollars": 21.6},
                 },
@@ -508,6 +514,8 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
         self.check_request("GET", path="/sandboxes/costs", params={"include": "awakeSince"})
         self.assertEqual((costs.dollars, costs.deleted.dollars), (Decimal("25.2"), Decimal("21.6")))
         self.assertEqual((costs.sandboxes[0].id, costs.others.count), (SANDBOX_ID, 0))
+        self.assertIsNone(costs.sandboxes[0].name)
+        self.assertEqual(costs.sandboxes[0].cost.dollars if costs.sandboxes[0].cost else None, Decimal("3.6"))
 
     async def test_responses_accept_unknown_values_while_requests_stay_strict(self) -> None:
         self.replies.extend(
@@ -579,7 +587,8 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
         )
         page = await self.sandboxes.list_sandboxes()
         first = page.sandboxes[0]
-        self.assertEqual(first.name, "")
+        self.assertIsNone(first.name)
+        self.assertEqual(first.state, "migrating")
         self.assertEqual(first.type, "gpu-l4")
         self.assertEqual(first.memory_gb, Decimal("1.5"))
         self.assertEqual(first.vcpu, Decimal("0.5"))

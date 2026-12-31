@@ -22,7 +22,3 @@ class CommandResult(BoatModel):
     stderr_truncated: bool = False
     timed_out: bool = False
     cwd: str | None = None
-
-    @property
-    def output(self) -> str:
-        return f"{self.stdout}{self.stderr}".strip()
