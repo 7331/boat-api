@@ -22,6 +22,10 @@ class SandboxState(StrEnum):
     CANCELLED = "cancelled"
 
 
+READY_STATES = frozenset({SandboxState.READY, SandboxState.IDLE, SandboxState.RUNNING})
+FAILED_STATES = frozenset({SandboxState.ERROR, SandboxState.CANCELLED})
+
+
 class NetworkMode(StrEnum):
     OPEN = "open"
     DENY = "deny"
@@ -37,13 +41,6 @@ class DeletionStatus(StrEnum):
     PENDING = "pending"
     PROCESSING = "processing"
     BLOCKED = "blocked"
-    COMPLETED = "completed"
-
-
-class DeletionStage(StrEnum):
-    REMOVING = "removing"
-    WAITING_FOR_UPLOADS = "waiting_for_uploads"
-    RETRYING = "retrying"
     COMPLETED = "completed"
 
 

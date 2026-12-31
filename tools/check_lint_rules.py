@@ -20,7 +20,7 @@ class Partial:
     if random.random() > 0.5:
         enabled = True
 
-def refuse_incorrect_type(value: bytes) -> None:
+def check_value(value: bytes) -> None:
     if value[0] != b"x":
         raise ValueError(value)
 
@@ -55,8 +55,8 @@ def read_errors(command: list[str], *, source: str | None = None) -> str:
 
 
 def main() -> None:
-    config = tomllib.loads(Path("pyproject.toml").read_text())["tool"]
-    banned = config["ruff"]["lint"]["flake8-tidy-imports"]["banned-api"]
+    configuration = tomllib.loads(Path("pyproject.toml").read_text())["tool"]
+    banned = configuration["ruff"]["lint"]["flake8-tidy-imports"]["banned-api"]
     source = "".join(
         f"from {package} import {name}\n" if package else f"import {name}\n"
         for package, _, name in (key.rpartition(".") for key in banned)
@@ -64,9 +64,9 @@ def main() -> None:
     findings = read_errors(["ruff", "check", "--output-format=concise", "-"], source=source)
     if missing := {name for name in banned if f"TID251 `{name}` is banned" not in findings}:
         raise SystemExit(f"Ruff missed {sorted(missing)}")
-    expected = {name for name, level in config["ty"]["rules"].items() if level == "error"}
-    with TemporaryDirectory(dir=Path.cwd()) as temp:
-        folder = Path(temp)
+    expected = {name for name, level in configuration["ty"]["rules"].items() if level == "error"}
+    with TemporaryDirectory(dir=Path.cwd()) as directory:
+        folder = Path(directory)
         (folder / "incomplete.py").write_text("import random\nif random.random() > 0.5:\n    sometimes='yes'\n")
         example = folder / "sample.py"
         example.write_text(TYPE_ERRORS)
