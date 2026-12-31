@@ -616,6 +616,14 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             NetworkPolicyBody.model_validate({"inbound": "vpc-only"})
 
+    def test_misspelled_request_field_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, "ttl_secnds"):
+            CreateSandboxBody.model_validate({"name": "web-1", "ttl_secnds": 600})
+        with self.assertRaisesRegex(ValueError, "lable"):
+            ListSandboxesQuery.model_validate({"lable": "lane=rift-cpu"})
+        with self.assertRaisesRegex(ValueError, "timeout"):
+            RunCommandBody.model_validate({"command": "true", "timeout": 10})
+
     async def test_delete_accepts_any_2xx_and_unknown_operation_values(self) -> None:
         self.replies.extend(
             [

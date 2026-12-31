@@ -4,10 +4,10 @@ from decimal import Decimal
 from pydantic import Field, JsonValue
 
 from boat_api.enums import InboundPolicy, NetworkMode, SandboxType
-from boat_api.models import BoatModel, PageInfo, SandboxSummary
+from boat_api.models import BoatModel, BoatRequest, PageInfo, SandboxSummary
 
 
-class NetworkPolicyBody(BoatModel):
+class NetworkPolicyBody(BoatRequest):
     mode: NetworkMode | None = None
     allow: list[str] | None = None
     inbound: InboundPolicy | None = None
@@ -54,7 +54,7 @@ class Sandbox(SandboxSummary):
     archive_after: datetime | str | None = None
 
 
-class ListSandboxesQuery(BoatModel):
+class ListSandboxesQuery(BoatRequest):
     limit: int | None = None
     cursor: str | None = None
     state: str | None = None
@@ -72,7 +72,7 @@ class SandboxPage(BoatModel):
     page_info: PageInfo = PageInfo()
 
 
-class StartSandboxBody(BoatModel):
+class StartSandboxBody(BoatRequest):
     type: SandboxType | None = None
     ttl_seconds: int | None = None
     no_env: bool | None = None
@@ -103,7 +103,7 @@ class SandboxInfoReply(BoatModel):
     sandbox: Sandbox
 
 
-class UpdateSandboxBody(BoatModel):
+class UpdateSandboxBody(BoatRequest):
     name: str | None = None
     labels: dict[str, str] | None = None
     ttl_seconds: int | None = None
@@ -111,7 +111,7 @@ class UpdateSandboxBody(BoatModel):
     subdomain: str | None = None
 
 
-class StopSandboxBody(BoatModel):
+class StopSandboxBody(BoatRequest):
     require_disk_retention: bool | None = None
     force: bool | None = None
     exact: bool | None = None

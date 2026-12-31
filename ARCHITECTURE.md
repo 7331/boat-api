@@ -14,7 +14,7 @@ docs/responses.md           an example reply for every method
 boat_api/                   the library, and the only folder in the wheel
   client.py                 open_httpx_client (address, key, timeout, retries), parse_error_envelope
   request_sender.py         waits for the reply and keeps the key and body off errors
-  models.py                 BoatModel, and the few models that several files share
+  models.py                 BoatModel for replies, BoatRequest for bodies and queries, and what several files share
   enums.py                  known sandbox types, states, network modes and statuses
   py.typed                  tells type checkers that the package has types
   sandboxes/service.py      SandboxesAPI: create, find, change, stop and delete sandboxes
@@ -99,7 +99,7 @@ sequenceDiagram
 
 ## Adding an endpoint
 
-1. **Models.** Put the query, the JSON body and the reply in the domain's `models.py`. [BoatModel](boat_api/models.py) turns Python names into camelCase, freezes instances and ignores fields it doesn't know. Write `Field(alias=...)` only where the wire name is a Python keyword (`from`) or isn't camelCase (`memoryGB`).
+1. **Models.** Put the query, the JSON body and the reply in the domain's `models.py`. [BoatModel](boat_api/models.py) turns Python names into camelCase, freezes instances and ignores fields it doesn't know. Bodies and queries extend `BoatRequest` instead, which raises on an unknown field: a dropped `ttl_seconds` would leave a sandbox running and costing money. Write `Field(alias=...)` only where the wire name is a Python keyword (`from`) or isn't camelCase (`memoryGB`).
    - Bodies use the enums, so a wrong value fails before it is sent.
    - Replies read those values as `str`, so a new one from Boat doesn't break callers. A field Boat can leave out is `... | None = None`. Never fill in an empty string or zero.
 2. **Service.** Make one HTTPX call in the domain's `service.py`, through `await self.sender.send(self.httpx_client.get(...))`. `RequestSender` keeps the key and the body off every error, so never call `raise_for_status()` or await the client yourself.

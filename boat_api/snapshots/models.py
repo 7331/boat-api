@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from boat_api.models import BoatModel
+from boat_api.models import BoatModel, BoatRequest
 
 
 class SavedSnapshot(BoatModel):
@@ -36,7 +36,7 @@ class SavedSnapshotReply(BoatModel):
     status: str | None = None
 
 
-class SaveSnapshotBody(BoatModel):
+class SaveSnapshotBody(BoatRequest):
     sandbox_id: str
     name: str
     exact: bool | None = None

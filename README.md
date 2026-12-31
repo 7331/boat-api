@@ -167,7 +167,7 @@ Money is always a `Decimal`.
 
 ## Every method
 
-The [example replies](docs/responses.md) show the fields. An optional field Boat left out is `None`. Fields the library doesn't know are dropped, also when you asked for them with `include`.
+The [example replies](docs/responses.md) show the fields. An optional field Boat left out is `None`. Fields in a reply that the library doesn't know are dropped, also when you asked for them with `include`. An unknown field in a body or query raises `pydantic.ValidationError` before anything is sent, so a misspelled `ttl_seconds` can't go unnoticed.
 
 ### [SandboxesAPI](boat_api/sandboxes/service.py)
 

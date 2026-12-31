@@ -10,6 +10,12 @@ class BoatModel(BaseModel):
     )
 
 
+class BoatRequest(BoatModel):
+    """What a caller sends. An unknown field raises, so a misspelled TTL can't leave a sandbox running."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class PageInfo(BoatModel):
     next_cursor: str | None = None
     has_more: bool = False

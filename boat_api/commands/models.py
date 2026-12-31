@@ -1,7 +1,7 @@
-from boat_api.models import BoatModel
+from boat_api.models import BoatModel, BoatRequest
 
 
-class RunCommandBody(BoatModel):
+class RunCommandBody(BoatRequest):
     command: str
     cwd: str | None = None
     env: dict[str, str] | None = None
