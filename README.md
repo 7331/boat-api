@@ -10,8 +10,10 @@ An async Python library for the [Boat Public API v1](https://docs.boat.dev/api/v
 Needs Python 3.14 or later.
 
 ```bash
-uv add git+https://github.com/7331/boat-api
+uv add git+https://github.com/7331/boat-api --tag v0.2.0
 ```
+
+It trusts the certificates of the system, so a bare container needs a package such as `ca-certificates`. Since 0.2.0 the library uses `httpx2`: catch `httpx2` errors and pass `httpx2` transports.
 
 To work on both projects at once, use a neighboring checkout: `uv add --editable ../boat-api`.
 
@@ -77,7 +79,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-Open one HTTPX client for the lifetime of your application and hand it to the services you use. To act for an organization, pass `org="..."` to `open_httpx_client`.
+Open one HTTPX2 client for the lifetime of your application and hand it to the services you use. To act for an organization, pass `org="..."` to `open_httpx_client`.
 
 ## Examples
 
@@ -216,13 +218,13 @@ The [example replies](docs/responses.md) show the fields. An optional field Boat
 from boat_api.client import parse_error_envelope
 from boat_api.sandboxes.models import Sandbox
 from boat_api.sandboxes.service import SandboxesAPI
-import httpx
+import httpx2
 
 
 async def find_sandbox(sandboxes: SandboxesAPI, *, sandbox_id: str) -> Sandbox | None:
     try:
         return await sandboxes.fetch_sandbox(sandbox_id=sandbox_id)
-    except httpx.HTTPStatusError as error:
+    except httpx2.HTTPStatusError as error:
         if (envelope := parse_error_envelope(response=error.response)) and envelope.code == "not_found":
             return None
         raise
@@ -230,13 +232,13 @@ async def find_sandbox(sandboxes: SandboxesAPI, *, sandbox_id: str) -> Sandbox |
 
 | What happened | What you get |
 | --- | --- |
-| Boat answered with an error status | `httpx.HTTPStatusError`. `parse_error_envelope` reads Boat's `code`, `message` and `request_id` from it, or returns `None` when the body isn't Boat's |
-| No answer: a timeout or a lost connection | `httpx.RequestError` |
+| Boat answered with an error status | `httpx2.HTTPStatusError`. `parse_error_envelope` reads Boat's `code`, `message` and `request_id` from it, or returns `None` when the body isn't Boat's |
+| No answer: a timeout or a lost connection | `httpx2.RequestError` |
 | A success reply without a field the library needs | `pydantic.ValidationError` |
 
 `error.request` holds only the method and URL. The API key and the request body are never on an error.
 
-`GET` and `DELETE` are sent again after a 429, a 5xx, a timeout or a lost connection: 3 more times at most, with growing waits, or after the time in Boat's `Retry-After`. Change the number with `open_httpx_client(retry_total=...)`.
+`GET` and `DELETE` are sent again after a 429, a 5xx, a timeout or a lost connection: 3 more times at most, with growing waits, or after the time in Boat's `Retry-After`. Change the number with `open_httpx_client(retry_total=...)`. Each retry logs the warning `stamina.retry_scheduled`.
 
 `POST`, `PATCH` and `PUT` are never repeated for you. When you don't know whether a create arrived, call `create_sandbox` again with the same `idempotency_key` and the same body: Boat then returns the first sandbox instead of a second one.
 

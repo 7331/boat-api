@@ -6,7 +6,7 @@ import gzip
 from typing import override
 import unittest
 
-import httpx
+import httpx2
 from pydantic import JsonValue, SecretStr, TypeAdapter
 
 from boat_api.billing.service import BillingAPI
@@ -33,8 +33,11 @@ from boat_api.sandboxes.service import SandboxesAPI
 from boat_api.snapshots.models import SaveSnapshotBody
 from boat_api.snapshots.service import SnapshotsAPI
 
+# constant: two test classes send it and check that no error or log holds it
 API_KEY = SecretStr("boat_test_secret_token_never_log")
+# constant: `sandbox_payload` and the tests have to name the same sandbox
 SANDBOX_ID = "bx_23456789"
+# constant: building a TypeAdapter is slow, and many tests read with this one
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
 
@@ -56,7 +59,7 @@ def sandbox_payload(**changes: object) -> dict[str, object]:
     }
 
 
-def read_all_text(error: httpx.HTTPError) -> str:
+def read_all_text(error: httpx2.HTTPError) -> str:
     """All text reachable from the error, as an error reporter that keeps whole objects would store it."""
     text: list[str] = []
     seen: list[object] = []
@@ -85,14 +88,14 @@ def read_all_text(error: httpx.HTTPError) -> str:
 class OfflineBoat(unittest.IsolatedAsyncioTestCase):
     @override
     async def asyncSetUp(self) -> None:
-        self.replies: deque[httpx.Response] = deque()
-        self.next_failure: httpx.RequestError | None = None
-        self.requests: list[httpx.Request] = []
+        self.replies: deque[httpx2.Response] = deque()
+        self.next_failure: httpx2.RequestError | None = None
+        self.requests: list[httpx2.Request] = []
         client = await self.enterAsyncContext(
             open_httpx_client(
                 api_key=API_KEY,
                 org="portal-org",
-                transport=httpx.MockTransport(self.respond),
+                transport=httpx2.MockTransport(self.respond),
             )
         )
         self.sandboxes = SandboxesAPI(httpx_client=client)
@@ -100,7 +103,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
         self.snapshots = SnapshotsAPI(httpx_client=client)
         self.billing = BillingAPI(httpx_client=client)
 
-    async def respond(self, request: httpx.Request) -> httpx.Response:
+    async def respond(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         await asyncio.sleep(0)
         if failure := self.next_failure:
@@ -127,7 +130,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
     async def test_create_sandbox_wire_payload_and_no_post_retry(self) -> None:
         self.replies.append(
-            httpx.Response(
+            httpx2.Response(
                 202,
                 json={"ok": True, "type": "sandbox.created", "status": "provisioning", "sandbox": sandbox_payload()},
             )
@@ -165,12 +168,12 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
         self.requests.clear()
         self.replies.append(
-            httpx.Response(
+            httpx2.Response(
                 503,
                 json={"ok": False, "status": 503, "code": "no_ready_machine", "message": "try again"},
             )
         )
-        with self.assertRaises(httpx.HTTPStatusError) as error:
+        with self.assertRaises(httpx2.HTTPStatusError) as error:
             await self.sandboxes.create_sandbox(body=CreateSandboxBody(fail_fast=True))
         self.assertEqual(len(self.requests), 1)
         envelope = parse_error_envelope(response=error.exception.response)
@@ -182,8 +185,8 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
     async def test_update_sandbox_preserves_explicit_null_ttl(self) -> None:
         self.replies.extend(
             [
-                httpx.Response(200, json={"ok": True, "sandbox": sandbox_payload(ttlSeconds=None)}),
-                httpx.Response(200, json={"ok": True, "sandbox": sandbox_payload(ttlSeconds=7200)}),
+                httpx2.Response(200, json={"ok": True, "sandbox": sandbox_payload(ttlSeconds=None)}),
+                httpx2.Response(200, json={"ok": True, "sandbox": sandbox_payload(ttlSeconds=7200)}),
             ]
         )
         await self.sandboxes.update_sandbox(sandbox_id=SANDBOX_ID, body=UpdateSandboxBody(ttl_seconds=None))
@@ -201,8 +204,8 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
     async def test_delete_sends_confirmation_header_and_retries_transient_503(self) -> None:
         self.replies.extend(
             [
-                httpx.Response(503),
-                httpx.Response(
+                httpx2.Response(503),
+                httpx2.Response(
                     202,
                     json={
                         "ok": True,
@@ -226,11 +229,11 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[0].headers["X-Ascii-Confirm-Delete"], SANDBOX_ID)
 
     async def test_get_retries_transient_errors_and_not_400(self) -> None:
-        self.next_failure = httpx.ConnectError("reset")
+        self.next_failure = httpx2.ConnectError("reset")
         self.replies.extend(
             [
-                httpx.Response(502),
-                httpx.Response(
+                httpx2.Response(502),
+                httpx2.Response(
                     200,
                     json={"ok": True, "sandboxes": [sandbox_payload()], "pageInfo": {"hasMore": False, "limit": 5}},
                 ),
@@ -242,19 +245,19 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[0].url.params["label"], "lane=rift-cpu")
 
         self.requests.clear()
-        self.replies.append(httpx.Response(404, json={"ok": False, "code": "not_found", "message": "gone"}))
-        with self.assertRaises(httpx.HTTPStatusError):
+        self.replies.append(httpx2.Response(404, json={"ok": False, "code": "not_found", "message": "gone"}))
+        with self.assertRaises(httpx2.HTTPStatusError):
             await self.sandboxes.fetch_sandbox(sandbox_id="bx_missing1")
         self.assertEqual(len(self.requests), 1)
 
     async def test_commands_snapshots_and_billing_endpoints(self) -> None:
         self.replies.extend(
             [
-                httpx.Response(
+                httpx2.Response(
                     200,
                     json={"ok": True, "success": True, "commandId": "cmd_1", "exitCode": 0, "stdout": "ok\n"},
                 ),
-                httpx.Response(
+                httpx2.Response(
                     202,
                     json={
                         "ok": True,
@@ -262,7 +265,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                         "snapshot": {"name": "rift-cpu-v1", "status": "saving", "type": "default"},
                     },
                 ),
-                httpx.Response(
+                httpx2.Response(
                     200,
                     json={
                         "ok": True,
@@ -278,7 +281,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                         "machineTypes": [{"type": "large", "available": True, "reason": None}],
                     },
                 ),
-                httpx.Response(
+                httpx2.Response(
                     200,
                     json={
                         "ok": True,
@@ -293,7 +296,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                         "running": False,
                     },
                 ),
-                httpx.Response(
+                httpx2.Response(
                     200,
                     json={
                         "ok": True,
@@ -330,7 +333,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
     async def test_stop_sandbox(self) -> None:
         reply = {"ok": True, "id": SANDBOX_ID, "status": "archiving", "sandbox": sandbox_payload(state="archiving")}
         self.replies.extend(
-            [httpx.Response(202, json=reply), httpx.Response(200, json={**reply, "forced": True, "sandbox": None})]
+            [httpx2.Response(202, json=reply), httpx2.Response(200, json={**reply, "forced": True, "sandbox": None})]
         )
         stopping = await self.sandboxes.stop_sandbox(sandbox_id=SANDBOX_ID)
         self.check_request("POST", path=f"/sandboxes/{SANDBOX_ID}/stop", body={})
@@ -350,7 +353,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
     async def test_resume_sandbox(self) -> None:
         reply = {"ok": True, "id": SANDBOX_ID, "status": "resuming", "sandbox": sandbox_payload(state="provisioning")}
-        self.replies.extend([httpx.Response(202, json=reply), httpx.Response(202, json=reply)])
+        self.replies.extend([httpx2.Response(202, json=reply), httpx2.Response(202, json=reply)])
         resuming = await self.sandboxes.resume_sandbox(sandbox_id=SANDBOX_ID)
         self.check_request("POST", path=f"/sandboxes/{SANDBOX_ID}/resume", body={})
         self.assertEqual((resuming.id, resuming.status), (SANDBOX_ID, "resuming"))
@@ -368,7 +371,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
     async def test_recover_sandbox(self) -> None:
         self.replies.append(
-            httpx.Response(200, json={"ok": True, "status": "recovering", "message": "Restarting the boat agent."})
+            httpx2.Response(200, json={"ok": True, "status": "recovering", "message": "Restarting the boat agent."})
         )
         reply = await self.sandboxes.recover_sandbox(sandbox_id=SANDBOX_ID)
         self.check_request("POST", path=f"/sandboxes/{SANDBOX_ID}/recover")
@@ -376,7 +379,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
     async def test_fetch_deletion_operation(self) -> None:
         self.replies.append(
-            httpx.Response(
+            httpx2.Response(
                 200,
                 json={
                     "ok": True,
@@ -404,8 +407,8 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
         network = {"mode": "allow", "allow": ["github.com"], "inbound": "boat-only", "status": "enforced"}
         self.replies.extend(
             [
-                httpx.Response(200, json={"ok": True, "network": {**network, "inboundAllow": ["192.0.2.7"]}}),
-                httpx.Response(202, json={"ok": True, "network": {**network, "status": "pending"}}),
+                httpx2.Response(200, json={"ok": True, "network": {**network, "inboundAllow": ["192.0.2.7"]}}),
+                httpx2.Response(202, json={"ok": True, "network": {**network, "status": "pending"}}),
             ]
         )
         fetched = await self.sandboxes.fetch_network_policy(sandbox_id=SANDBOX_ID, include="inboundAllow")
@@ -439,7 +442,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
     async def test_list_and_delete_saved_snapshots(self) -> None:
         self.replies.extend(
             [
-                httpx.Response(
+                httpx2.Response(
                     200,
                     json={
                         "ok": True,
@@ -447,7 +450,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                         "allowance": {"org": None, "included": 10, "used": 1, "extra": 0, "extraDailyDollars": 0.0448},
                     },
                 ),
-                httpx.Response(200, json={"ok": True, "name": "rift-cpu-v1", "status": "deleted"}),
+                httpx2.Response(200, json={"ok": True, "name": "rift-cpu-v1", "status": "deleted"}),
             ]
         )
         saved = await self.snapshots.list_saved_snapshots(name_prefix="rift-", include="starts")
@@ -465,7 +468,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
     async def test_fetch_usage_by_label(self) -> None:
         self.replies.append(
-            httpx.Response(
+            httpx2.Response(
                 200,
                 json={
                     "ok": True,
@@ -490,7 +493,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
     async def test_fetch_sandbox_costs(self) -> None:
         self.replies.append(
-            httpx.Response(
+            httpx2.Response(
                 200,
                 json={
                     "ok": True,
@@ -520,7 +523,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
     async def test_responses_accept_unknown_values_while_requests_stay_strict(self) -> None:
         self.replies.extend(
             [
-                httpx.Response(
+                httpx2.Response(
                     200,
                     json={
                         "ok": True,
@@ -552,14 +555,14 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                         "pageInfo": {"hasMore": False, "limit": 10},
                     },
                 ),
-                httpx.Response(
+                httpx2.Response(
                     200,
                     json={
                         "ok": True,
                         "snapshot": {"name": "future-snap", "status": "verifying", "type": "gpu-l4"},
                     },
                 ),
-                httpx.Response(
+                httpx2.Response(
                     200,
                     json={
                         "ok": True,
@@ -567,7 +570,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                         "machineTypes": [{"type": "gpu-l4", "available": True, "reason": None}],
                     },
                 ),
-                httpx.Response(
+                httpx2.Response(
                     200,
                     json={
                         "ok": True,
@@ -627,7 +630,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
     async def test_delete_accepts_any_2xx_and_unknown_operation_values(self) -> None:
         self.replies.extend(
             [
-                httpx.Response(
+                httpx2.Response(
                     202,
                     json={
                         "ok": True,
@@ -640,9 +643,9 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                         },
                     },
                 ),
-                httpx.Response(200, json={}),
-                httpx.Response(204, content=b""),
-                httpx.Response(202, json={"ok": True, "operation": "opaque"}),
+                httpx2.Response(200, json={}),
+                httpx2.Response(204, content=b""),
+                httpx2.Response(202, json={"ok": True, "operation": "opaque"}),
             ]
         )
         operation = await self.sandboxes.delete_sandbox(sandbox_id=SANDBOX_ID)
@@ -656,18 +659,18 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
 
     async def test_errors_hold_neither_the_api_key_nor_the_command(self) -> None:
         body = RunCommandBody(command="export PASSWORD=never-on-an-error")
-        for failure in (None, httpx.ReadTimeout("no answer")):
+        for failure in (None, httpx2.ReadTimeout("no answer")):
             with self.subTest(failure=failure):
                 self.next_failure = failure
                 if failure is None:
                     self.replies.append(
-                        httpx.Response(
+                        httpx2.Response(
                             429,
                             json={"ok": False, "code": "rate_limited", "message": "slow down"},
                             headers={"Retry-After": "7"},
                         )
                     )
-                with self.assertRaises(httpx.HTTPError) as error:
+                with self.assertRaises(httpx2.HTTPError) as error:
                     await self.commands.run_command(sandbox_id=SANDBOX_ID, body=body)
                 raised = error.exception
                 self.assertEqual(raised.request.method, "POST")
@@ -677,24 +680,24 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(API_KEY.get_secret_value(), held)
                 self.assertNotIn("never-on-an-error", held)
                 match raised:
-                    case httpx.HTTPStatusError(response=response):
-                        self.assertEqual(response.status_code, httpx.codes.TOO_MANY_REQUESTS)
+                    case httpx2.HTTPStatusError(response=response):
+                        self.assertEqual(response.status_code, httpx2.codes.TOO_MANY_REQUESTS)
                         self.assertEqual(response.headers["Retry-After"], "7")
                         envelope = parse_error_envelope(response=response)
                         self.assertEqual(envelope.code if envelope else None, "rate_limited")
                     case _:
-                        self.assertIs(type(raised), httpx.ReadTimeout)
+                        self.assertIs(type(raised), httpx2.ReadTimeout)
                         self.assertEqual(str(raised), "no answer")
 
     async def test_compressed_error_reply_stays_readable(self) -> None:
         self.replies.append(
-            httpx.Response(
+            httpx2.Response(
                 404,
                 headers={"Content-Encoding": "gzip"},
                 content=gzip.compress(b'{"ok": false, "code": "not_found", "message": "gone"}'),
             )
         )
-        with self.assertRaises(httpx.HTTPStatusError) as error:
+        with self.assertRaises(httpx2.HTTPStatusError) as error:
             await self.sandboxes.fetch_sandbox(sandbox_id=SANDBOX_ID)
         envelope = parse_error_envelope(response=error.exception.response)
         self.assertEqual(envelope.code if envelope else None, "not_found")
@@ -705,7 +708,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
             async with open_httpx_client(
                 api_key=SecretStr("never-printed\n"), base_url=f"http://{host}:{port}"
             ) as httpx_client:
-                with self.assertRaises(httpx.LocalProtocolError) as error:
+                with self.assertRaises(httpx2.LocalProtocolError) as error:
                     await BillingAPI(httpx_client=httpx_client).fetch_limits()
         self.assertNotIn("never-printed", read_all_text(error.exception))
 
@@ -717,7 +720,7 @@ class OfflineBoat(unittest.IsolatedAsyncioTestCase):
                 open_httpx_client(api_key=API_KEY, timeout_seconds=timeout)
         with self.assertRaises(ValueError):
             open_httpx_client(api_key=API_KEY, retry_total=-1)
-        self.assertIsNone(parse_error_envelope(response=httpx.Response(502, content=b"bad gateway")))
+        self.assertIsNone(parse_error_envelope(response=httpx2.Response(502, content=b"bad gateway")))
         self.assertFalse(self.requests)
 
 

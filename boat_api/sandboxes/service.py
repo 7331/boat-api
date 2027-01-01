@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 from pydantic import ValidationError
 import structlog
 
@@ -28,20 +28,20 @@ logger = structlog.get_logger(__name__)
 class SandboxesAPI:
     """Creates, finds, changes, stops and deletes sandboxes."""
 
-    def __init__(self, *, httpx_client: httpx.AsyncClient) -> None:
+    def __init__(self, *, httpx_client: httpx2.AsyncClient) -> None:
         self.httpx_client = httpx_client
         self.sender = RequestSender()
 
     async def list_sandboxes(self, *, query: ListSandboxesQuery | None = None) -> SandboxPage:
-        params = query.model_dump(mode="json", by_alias=True, exclude_none=True) if query is not None else None
-        http_response = await self.sender.send(self.httpx_client.get(url="/sandboxes", params=params))
+        filters = query.model_dump(mode="json", by_alias=True, exclude_none=True) if query is not None else None
+        http_response = await self.sender.send(self.httpx_client.get(url="/sandboxes", params=filters))
         page = SandboxPage.model_validate_json(http_response.content)
         logger.debug("sandboxes_listed", count=len(page.sandboxes), has_more=page.page_info.has_more)
         return page
 
     async def fetch_sandbox(self, *, sandbox_id: str, include: str | None = None) -> Sandbox:
-        params = {"include": include} if include is not None else None
-        http_response = await self.sender.send(self.httpx_client.get(url=f"/sandboxes/{sandbox_id}", params=params))
+        query = {"include": include} if include is not None else None
+        http_response = await self.sender.send(self.httpx_client.get(url=f"/sandboxes/{sandbox_id}", params=query))
         sandbox = SandboxInfoReply.model_validate_json(http_response.content).sandbox
         logger.debug("sandbox_fetched", sandbox_id=sandbox.id, state=sandbox.state)
         return sandbox
@@ -129,9 +129,9 @@ class SandboxesAPI:
         return operation
 
     async def fetch_network_policy(self, *, sandbox_id: str, include: str | None = None) -> SandboxNetwork:
-        params = {"include": include} if include is not None else None
+        query = {"include": include} if include is not None else None
         http_response = await self.sender.send(
-            self.httpx_client.get(url=f"/sandboxes/{sandbox_id}/network", params=params)
+            self.httpx_client.get(url=f"/sandboxes/{sandbox_id}/network", params=query)
         )
         network = NetworkPolicyReply.model_validate_json(http_response.content).network
         logger.debug("sandbox_network_fetched", sandbox_id=sandbox_id, inbound=network.inbound, mode=network.mode)
@@ -140,11 +140,11 @@ class SandboxesAPI:
     async def update_network_policy(
         self, *, sandbox_id: str, body: NetworkPolicyBody, include: str | None = None
     ) -> SandboxNetwork:
-        params = {"include": include} if include is not None else None
+        query = {"include": include} if include is not None else None
         http_response = await self.sender.send(
             self.httpx_client.put(
                 url=f"/sandboxes/{sandbox_id}/network",
-                params=params,
+                params=query,
                 json=body.model_dump(mode="json", by_alias=True, exclude_unset=True),
             )
         )
