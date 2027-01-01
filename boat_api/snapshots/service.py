@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 import structlog
 
 from boat_api.request_sender import RequestSender
@@ -16,7 +16,7 @@ logger = structlog.get_logger(__name__)
 class SnapshotsAPI:
     """Saves the disk of a sandbox under a name, to start new sandboxes from."""
 
-    def __init__(self, *, httpx_client: httpx.AsyncClient) -> None:
+    def __init__(self, *, httpx_client: httpx2.AsyncClient) -> None:
         self.httpx_client = httpx_client
         self.sender = RequestSender()
 

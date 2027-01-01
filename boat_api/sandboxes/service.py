@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 from pydantic import ValidationError
 import structlog
 
@@ -28,7 +28,7 @@ logger = structlog.get_logger(__name__)
 class SandboxesAPI:
     """Creates, finds, changes, stops and deletes sandboxes."""
 
-    def __init__(self, *, httpx_client: httpx.AsyncClient) -> None:
+    def __init__(self, *, httpx_client: httpx2.AsyncClient) -> None:
         self.httpx_client = httpx_client
         self.sender = RequestSender()
 

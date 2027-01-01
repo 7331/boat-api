@@ -6,7 +6,7 @@ from typing import override
 import unittest
 from unittest import mock
 
-import httpx
+import httpx2
 from pydantic import JsonValue, SecretStr, TypeAdapter
 
 from boat_api.billing.models import Limits, SandboxCosts, SandboxMetrics, SandboxUsage, UsageByLabel
@@ -91,10 +91,10 @@ class Documentation(unittest.IsolatedAsyncioTestCase):
             with self.subTest(method=name):
                 example = self.examples[name]
                 self.assertEqual(example["returns"], returns)
-                respond = mock.Mock(return_value=httpx.Response(200, content=example["reply"]))
+                respond = mock.Mock(return_value=httpx2.Response(200, content=example["reply"]))
                 reply_model, arguments = CALLS[name]
                 async with open_httpx_client(
-                    api_key=SecretStr("boat_example"), transport=httpx.MockTransport(respond)
+                    api_key=SecretStr("boat_example"), transport=httpx2.MockTransport(respond)
                 ) as httpx_client:
                     returned = await getattr(service(httpx_client=httpx_client), name)(**arguments)
 
@@ -113,7 +113,7 @@ class Documentation(unittest.IsolatedAsyncioTestCase):
 
     def test_error_example(self) -> None:
         reply = self.examples["parse_error_envelope"]["reply"]
-        envelope = parse_error_envelope(response=httpx.Response(404, content=reply))
+        envelope = parse_error_envelope(response=httpx2.Response(404, content=reply))
         self.assertEqual(envelope, ErrorEnvelope.model_validate_json(reply, extra="forbid"))
         self.assertEqual(envelope.code if envelope else None, "not_found")
 

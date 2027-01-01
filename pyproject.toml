@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "Async Boat Public API v1 client for sandboxes, commands, snapshots and billing"
 requires-python = ">=3.14"
 dependencies = [
-    "httpx>=0.28.1",
-    "httpx-retries>=0.6.0",
+    "httpx2>=2.18.2",
+    "stamina>=26.1",
     "pydantic>=2.12",
     "structlog>=26.1.0",
 ]
@@ -54,8 +54,11 @@ force-sort-within-sections = true
 "dataclasses".msg = "Value objects are frozen pydantic models, not dataclasses."
 "typing.NamedTuple".msg = "Grouped values are frozen pydantic models, not NamedTuple bundles."
 "collections.namedtuple".msg = "Grouped values are frozen pydantic models, not namedtuple bundles."
-"requests".msg = "httpx is the one HTTP client."
-"aiohttp".msg = "httpx is the one HTTP client."
+"httpx".msg = "httpx2 is the one HTTP client."
+"requests".msg = "httpx2 is the one HTTP client."
+"aiohttp".msg = "httpx2 is the one HTTP client."
+"httpx_retries".msg = "Boat calls are retried in retry_transport.py."
+"tenacity".msg = "Use stamina."
 "asyncio.gather".msg = "Use asyncio.TaskGroup: gather does not cancel siblings when one raises."
 "asyncio.wait_for".msg = "Use `async with asyncio.timeout(seconds):`."
 "functools.wraps".msg = "No hand-made decorators: write the wrapped behaviour as a plain call."
@@ -69,8 +72,8 @@ force-sort-within-sections = true
 "uvloop.install".msg = "Event-loop policies are deprecated since 3.14; start the loop with uvloop.run(main())."
 "asyncio.to_thread".msg = "Run blocking work on its own named executor, not the default one."
 "unittest.mock.patch".msg = "Hand a fake in through a constructor keyword; nothing is patched."
-"respx".msg = "Fake an HTTP API with httpx.MockTransport."
-"pytest_httpx".msg = "Fake an HTTP API with httpx.MockTransport."
+"respx".msg = "Fake an HTTP API with httpx2.MockTransport."
+"pytest_httpx".msg = "Fake an HTTP API with httpx2.MockTransport."
 
 [tool.ruff.lint.per-file-ignores]
 "tools/check_lint_rules.py" = ["S603"]
@@ -107,6 +110,7 @@ containers = ["boat_api"]
 layers = [
     "sandboxes | commands | snapshots | billing",
     "client | request_sender",
+    "retry_transport",
     "models | enums",
 ]
 
@@ -115,7 +119,7 @@ name = "Models are independent of transports and services"
 type = "forbidden"
 source_modules = ["boat_api.models", "boat_api.*.models"]
 forbidden_modules = [
-    "httpx", "httpx_retries",
+    "httpx2", "stamina",
     "boat_api.*.service",
     "boat_api.client",
 ]

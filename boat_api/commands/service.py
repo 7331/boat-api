@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 import structlog
 
 from boat_api.commands.models import CommandResult, RunCommandBody
@@ -10,7 +10,7 @@ logger = structlog.get_logger(__name__)
 class CommandsAPI:
     """Runs commands inside a sandbox."""
 
-    def __init__(self, *, httpx_client: httpx.AsyncClient) -> None:
+    def __init__(self, *, httpx_client: httpx2.AsyncClient) -> None:
         self.httpx_client = httpx_client
         self.sender = RequestSender()
 

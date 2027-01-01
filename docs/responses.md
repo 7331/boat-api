@@ -439,7 +439,7 @@ A test sends every example through its method, so this page can't get out of ste
 
 ### `parse_error_envelope`
 
-Every method raises `httpx.HTTPStatusError` when Boat answers with an error. `parse_error_envelope(response=error.response)` returns `ErrorEnvelope | None`: the whole body, or `None` when it isn't Boat's JSON.
+Every method raises `httpx2.HTTPStatusError` when Boat answers with an error. `parse_error_envelope(response=error.response)` returns `ErrorEnvelope | None`: the whole body, or `None` when it isn't Boat's JSON.
 
 ```json
 {

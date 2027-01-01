@@ -3,7 +3,7 @@ from pathlib import Path
 from secrets import token_hex
 import sys
 
-import httpx
+import httpx2
 from pydantic import SecretStr
 import structlog
 import uvloop
@@ -85,7 +85,7 @@ async def exercise_ephemeral_sandbox(
             seconds=usage.seconds,
             dollars=str(usage.dollars),
         )
-    except httpx.HTTPStatusError as error:
+    except httpx2.HTTPStatusError as error:
         if envelope := parse_error_envelope(response=error.response):
             error.add_note(f"Boat says {envelope.code}: {envelope.message}")
         raise
