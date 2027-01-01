@@ -1,6 +1,6 @@
 [project]
 name = "boat-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "Async Boat Public API v1 client for sandboxes, commands, snapshots and billing"
 requires-python = ">=3.14"
 dependencies = [
@@ -64,6 +64,7 @@ force-sort-within-sections = true
 "functools.wraps".msg = "No hand-made decorators: write the wrapped behaviour as a plain call."
 "functools.update_wrapper".msg = "No hand-made decorators: write the wrapped behaviour as a plain call."
 "logging".msg = "Use structlog with an application-owned configuration."
+"orjson".msg = "JSON goes through pydantic (model_validate_json, model_dump_json, TypeAdapter)."
 "json".msg = "JSON goes through pydantic (model_validate_json, model_dump_json, TypeAdapter)."
 "asyncio.run".msg = "Start the event loop with uvloop.run(main())."
 "asyncio.Runner".msg = "Start the event loop with uvloop.run(main())."
@@ -76,7 +77,8 @@ force-sort-within-sections = true
 "pytest_httpx".msg = "Fake an HTTP API with httpx2.MockTransport."
 
 [tool.ruff.lint.per-file-ignores]
-"tools/check_lint_rules.py" = ["S603"]
+# S603: this test starts Ruff and ty with fixed arguments.
+"tests/test_lint_rules.py" = ["S603"]
 "tests/*.py" = ["PT009", "PT027"]
 
 [tool.ty.environment]
@@ -97,7 +99,7 @@ missing-override-decorator = "error"
 unused-ignore-comment = "error"
 
 [tool.deptry]
-extend_exclude = ["e2e", "tools"]
+extend_exclude = ["e2e"]
 
 [tool.importlinter]
 root_package = "boat_api"

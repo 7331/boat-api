@@ -22,7 +22,9 @@ class SandboxState(StrEnum):
     CANCELLED = "cancelled"
 
 
+# constant: callers compare a sandbox's state with these while they wait
 READY_STATES = frozenset({SandboxState.READY, SandboxState.IDLE, SandboxState.RUNNING})
+# constant: callers stop waiting when a sandbox's state is one of these
 FAILED_STATES = frozenset({SandboxState.ERROR, SandboxState.CANCELLED})
 
 

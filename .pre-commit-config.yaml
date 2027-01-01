@@ -56,12 +56,6 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
-      - id: rules
-        name: Verify Ruff and ty on invalid samples
-        entry: uv run --locked python tools/check_lint_rules.py
-        language: system
-        pass_filenames: false
-        always_run: true
       - id: dependencies
         name: Check dependencies
         entry: uv run --locked deptry .

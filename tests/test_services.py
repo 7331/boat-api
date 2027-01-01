@@ -33,8 +33,11 @@ from boat_api.sandboxes.service import SandboxesAPI
 from boat_api.snapshots.models import SaveSnapshotBody
 from boat_api.snapshots.service import SnapshotsAPI
 
+# constant: two test classes send it and check that no error or log holds it
 API_KEY = SecretStr("boat_test_secret_token_never_log")
+# constant: `sandbox_payload` and the tests have to name the same sandbox
 SANDBOX_ID = "bx_23456789"
+# constant: building a TypeAdapter is slow, and many tests read with this one
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
 

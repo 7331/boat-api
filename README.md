@@ -10,8 +10,10 @@ An async Python library for the [Boat Public API v1](https://docs.boat.dev/api/v
 Needs Python 3.14 or later.
 
 ```bash
-uv add git+https://github.com/7331/boat-api
+uv add git+https://github.com/7331/boat-api --tag v0.2.0
 ```
+
+It trusts the certificates of the system, so a bare container needs a package such as `ca-certificates`. Since 0.2.0 the library uses `httpx2`: catch `httpx2` errors and pass `httpx2` transports.
 
 To work on both projects at once, use a neighboring checkout: `uv add --editable ../boat-api`.
 

@@ -30,8 +30,8 @@ boat_api/                   the library, and the only folder in the wheel
 tests/test_services.py      offline: every endpoint, retries and errors, with fake replies
 tests/test_retry_transport.py offline: how often a request is sent, and how long it waits in between
 tests/test_documentation.py offline: the examples in docs/responses.md and the tables in README.md
+tests/test_lint_rules.py    offline: Ruff and ty still catch known bad code
 e2e/live_smoke.py           live: calls the real API, only when you run it by hand
-tools/check_lint_rules.py   proves that Ruff and ty still catch bad code
 ```
 
 ## Import layers
@@ -75,7 +75,7 @@ sequenceDiagram
     App->>Service: fetch_sandbox(sandbox_id=...)
     Service->>Sender: send(httpx_client.get(...))
     Sender->>Client: await the call
-    Note over Client: BoatAuth adds the API key
+    Note over Client: BoatAuthentication adds the API key
     loop GET and DELETE only, 3 retries at most
         Client->>Boat: request
         Boat-->>Client: reply, or no answer
@@ -127,7 +127,7 @@ uvx --from prek==0.6.2 prek run --stage pre-push --all-files
 | --- | --- |
 | Ruff | Formatting, lint rules and banned APIs |
 | ty | Types |
-| `tools/check_lint_rules.py` | That Ruff and ty still report known bad code |
+| `tests/test_lint_rules.py` | That Ruff and ty still report known bad code |
 | Import Linter | The layers above |
 | Deptry | Declared dependencies match the imports |
 | `unittest` | The offline tests, without network access |
